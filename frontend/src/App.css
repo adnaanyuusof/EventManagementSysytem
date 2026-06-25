@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #f4f5f7; color: #1a1a1a; }
+
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 24px; background: #1f2937; color: white;
+}
+.topbar .brand { color: white; font-weight: bold; text-decoration: none; font-size: 1.2rem; }
+.topbar nav { display: flex; align-items: center; gap: 12px; }
+.role-badge { background: #4b5563; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; }
+.topbar button { background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+
+.content { padding: 24px; max-width: 1100px; margin: 0 auto; width: 100%; }
+
+.auth-page { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+.auth-form {
+  background: white; padding: 32px; border-radius: 8px; width: 320px;
+  display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.auth-form input, .auth-form select { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+.auth-form button { padding: 10px; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; }
+.error { color: #dc2626; }
+
+.event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 12px; }
+.event-card {
+  background: white; padding: 16px; border-radius: 8px; text-decoration: none; color: inherit;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.1); display: block;
+}
+.event-card h3 { margin: 0 0 8px; }
+
+.status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; background: #e5e7eb; }
+
+.card { background: white; padding: 16px; border-radius: 8px; margin: 10px 0; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.section { margin-top: 28px; }
+.list { list-style: none; padding: 0; }
+.list li { background: white; padding: 10px; border-radius: 6px; margin-bottom: 6px; }
+.row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.row input, .row select { padding: 6px; border: 1px solid #ccc; border-radius: 4px; }
+.row button, .content > button { padding: 6px 12px; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; }
+
+.invoice-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee; display: flex; gap: 8px; align-items: center; }
+.pay-form { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.subtitle { color: #6b7280; }
+.centered { text-align: center; margin-top: 40px; }
