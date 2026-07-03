@@ -1,0 +1,106 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Training</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Training Programs</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Training Program</h3>
+      <div class="err-msg" id="err-tp"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Title *</label><input class="form-control" id="tp_title"></div>
+        <div class="form-row"><label class="form-label">Trainer</label><input class="form-control" id="tp_trainer"></div>
+        <div class="form-row"><label class="form-label">Start Date</label><input class="form-control" id="tp_start" type="date"></div>
+        <div class="form-row"><label class="form-label">End Date</label><input class="form-control" id="tp_end" type="date"></div>
+        <div class="form-row"><label class="form-label">Location</label><input class="form-control" id="tp_loc"></div>
+        <div class="form-row"><label class="form-label">Max Participants</label><input class="form-control" id="tp_max" type="number"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Description</label><input class="form-control" id="tp_desc"></div>
+      </div>
+      <button class="btn btn-primary" onclick="createProgram()">Create Program</button>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <div style="width:260px;flex-shrink:0;">
+        <div class="card">
+          <h3>Programs ({{ programs|length }})</h3>
+          {% for p in programs %}
+          <a href="/hr/training?program_id={{ p['id'] }}" style="display:block;padding:10px;border-radius:6px;margin-bottom:6px;background:{{ 'var(--input-bg)' if prog_id==p['id'] else 'transparent' }};border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:13px;color:var(--text);">{{ p['title'] }}</div>
+            <div style="font-size:11px;color:var(--muted);">{{ p['enrolled_count'] }} enrolled · {{ p['status'].title() }}</div>
+            <div style="font-size:11px;color:var(--muted);">{{ p['start_date'] or '—' }}</div>
+          </a>
+          {% else %}<p style="font-size:13px;color:var(--muted);">No programs.</p>{% endfor %}
+        </div>
+      </div>
+
+      <div style="flex:1;min-width:300px;">
+        {% if selected_prog %}
+        <div class="card" style="margin-bottom:16px;">
+          <h3>{{ selected_prog['title'] }}</h3>
+          <p style="font-size:13px;color:var(--muted);">{{ selected_prog['description'] or '' }}</p>
+          <div class="grid-2" style="margin-top:10px;">
+            <div><div class="form-label">Trainer</div><div>{{ selected_prog['trainer'] or '—' }}</div></div>
+            <div><div class="form-label">Location</div><div>{{ selected_prog['location'] or '—' }}</div></div>
+            <div><div class="form-label">Dates</div><div>{{ selected_prog['start_date'] or '—' }} → {{ selected_prog['end_date'] or '—' }}</div></div>
+            <div><div class="form-label">Max Participants</div><div>{{ selected_prog['max_participants'] or '—' }}</div></div>
+          </div>
+        </div>
+
+        {% if can_create %}
+        <div class="card" style="margin-bottom:16px;">
+          <h3>Enroll Employees</h3>
+          <div class="err-msg" id="err-en"></div>
+          <div class="form-row"><label class="form-label">Select Employees (hold Ctrl to select multiple)</label>
+            <select class="form-control" id="en_emps" multiple style="height:120px;">
+              {% for e in employees %}<option value="{{ e['id'] }}">{{ e['full_name'] }} ({{ e['employee_number'] }})</option>{% endfor %}
+            </select></div>
+          <button class="btn btn-primary" onclick="enrollEmployees()">Enroll Selected</button>
+        </div>
+        {% endif %}
+
+        <div class="card">
+          <h3>Enrolled ({{ enrollments|length }})</h3>
+          <table><thead><tr><th>Employee</th><th>Status</th><th>Completion Date</th><th>Score</th><th>Certificate</th></tr></thead><tbody>
+          {% for en in enrollments %}
+          <tr>
+            <td><a href="/hr/employees/{{ en['employee_id'] }}">{{ en['full_name'] }}</a><br>
+              <span style="font-size:11px;color:var(--muted);">{{ en['employee_number'] }}</span></td>
+            <td>{{ en['status'].title() }}</td>
+            <td>{{ en['completion_date'] or '—' }}</td>
+            <td>{{ en['score'] or '—' }}</td>
+            <td>{{ 'Issued' if en['certificate_issued'] else '—' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="5" style="color:var(--muted);">No enrollments yet.</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+        {% else %}
+        <div class="card"><p style="color:var(--muted);">Select a program to manage enrollments.</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div></div>
+<script>
+var PROG_ID = {{ prog_id or 'null' }};
+async function createProgram(){
+  var payload={title:document.getElementById('tp_title').value,trainer:document.getElementById('tp_trainer').value,start_date:document.getElementById('tp_start').value||null,end_date:document.getElementById('tp_end').value||null,location:document.getElementById('tp_loc').value,max_participants:parseInt(document.getElementById('tp_max').value)||null,description:document.getElementById('tp_desc').value};
+  var res=await fetch('/api/hr/training/programs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-tp').textContent=data.error||'Failed';return;}
+  window.location.href='/hr/training?program_id='+data.id;
+}
+async function enrollEmployees(){
+  var sel=document.getElementById('en_emps');
+  var ids=Array.from(sel.selectedOptions).map(function(o){return parseInt(o.value);});
+  if(!ids.length){document.getElementById('err-en').textContent='Select at least one employee';return;}
+  var res=await fetch('/api/hr/training/programs/'+PROG_ID+'/enroll',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({employee_ids:ids})});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-en').textContent=data.error||'Failed';return;}
+  alert(data.enrolled+' employee(s) enrolled.');window.location.reload();
+}
+</script></body></html>

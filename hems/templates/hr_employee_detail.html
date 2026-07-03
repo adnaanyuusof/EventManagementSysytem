@@ -1,0 +1,280 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — {{ emp['full_name'] }}</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar">
+    <div><div style="font-size:12px;color:var(--muted);"><a href="/hr/employees">Employees</a> / {{ emp['employee_number'] }}</div>
+      <h1 style="margin-top:2px;">{{ emp['full_name'] }}</h1></div>
+    <div class="topbar-right">
+      {% if can_edit %}<button class="btn btn-secondary btn-sm" onclick="openEditModal()">✏️ Edit</button>{% endif %}
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    {% set gross = (emp['basic_salary'] or 0)+(emp['housing_allowance'] or 0)+(emp['transport_allowance'] or 0)+(emp['other_allowance'] or 0) %}
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card"><div class="stat-num">{{ emp['employee_number'] }}</div><div class="stat-lbl">Employee Number</div></div>
+      <div class="stat-card"><div class="stat-num">${{ "%.0f"|format(gross) }}</div><div class="stat-lbl">Gross Monthly Salary</div></div>
+      <div class="stat-card"><div class="stat-num">{{ emp['status'].replace('_',' ').title() }}</div><div class="stat-lbl">Status</div></div>
+      <div class="stat-card"><div class="stat-num">{{ emp['date_joined'] or '—' }}</div><div class="stat-lbl">Date Joined</div></div>
+    </div>
+
+    <!-- Profile -->
+    <div class="card">
+      <h3>Profile</h3>
+      <div class="grid-2">
+        <div><div class="form-label">Job Title</div><div>{{ emp['job_title'] }}</div></div>
+        <div><div class="form-label">Department</div><div>{{ emp['department'] or '—' }}</div></div>
+        <div><div class="form-label">Branch</div><div>{{ emp['branch_name'] or '—' }}</div></div>
+        <div><div class="form-label">Employment Type</div><div>{{ emp['employment_type'] or '—' }}</div></div>
+        <div><div class="form-label">Gender</div><div>{{ emp['gender'] or '—' }}</div></div>
+        <div><div class="form-label">Date of Birth</div><div>{{ emp['date_of_birth'] or '—' }}</div></div>
+        <div><div class="form-label">Phone</div><div>{{ emp['phone'] or '—' }}</div></div>
+        <div><div class="form-label">Email</div><div>{{ emp['email'] or '—' }}</div></div>
+        <div><div class="form-label">Nationality</div><div>{{ emp['nationality'] or '—' }}</div></div>
+        <div><div class="form-label">National ID</div><div>{{ emp['national_id'] or '—' }}</div></div>
+        <div><div class="form-label">Emergency Contact</div><div>{{ emp['emergency_contact_name'] or '—' }}</div></div>
+        <div><div class="form-label">Emergency Phone</div><div>{{ emp['emergency_contact_phone'] or '—' }}</div></div>
+      </div>
+    </div>
+
+    <!-- Salary -->
+    <div class="card">
+      <h3>Salary Breakdown</h3>
+      <table><tbody>
+        <tr><td>Basic Salary</td><td style="font-weight:600;">${{ "%.2f"|format(emp['basic_salary'] or 0) }}</td></tr>
+        <tr><td>Housing Allowance</td><td>${{ "%.2f"|format(emp['housing_allowance'] or 0) }}</td></tr>
+        <tr><td>Transport Allowance</td><td>${{ "%.2f"|format(emp['transport_allowance'] or 0) }}</td></tr>
+        <tr><td>Other Allowance</td><td>${{ "%.2f"|format(emp['other_allowance'] or 0) }}</td></tr>
+        <tr style="border-top:2px solid var(--border);"><td><strong>Gross Total</strong></td>
+          <td style="font-weight:700;color:var(--success);">${{ "%.2f"|format(gross) }}</td></tr>
+      </tbody></table>
+    </div>
+
+    <!-- Leave Balances -->
+    <div class="card">
+      <h3>Leave Balances ({{ leave_balances[0]['year'] if leave_balances else 'Current Year' }})</h3>
+      <table><thead><tr><th>Leave Type</th><th>Allocated</th><th>Used</th><th>Remaining</th></tr></thead><tbody>
+      {% for lb in leave_balances %}
+      <tr>
+        <td>{{ lb['name'] }}</td>
+        <td>{{ lb['allocated'] }}</td>
+        <td>{{ lb['used'] }}</td>
+        <td style="font-weight:700;{{ 'color:var(--danger);' if (lb['allocated']-lb['used']) <= 3 else 'color:var(--success);' }}">{{ lb['allocated'] - lb['used'] }}</td>
+      </tr>
+      {% else %}<tr><td colspan="4" style="color:var(--muted);">No balances found.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if can_create %}
+      <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px;">
+        <h3 style="margin-bottom:10px;">Request Leave</h3>
+        <div class="err-msg" id="err-lv"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Leave Type</label>
+            <select class="form-control" id="lv_type">
+              {% for lt in leave_types %}<option value="{{ lt['id'] }}">{{ lt['name'] }}</option>{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">From</label><input class="form-control" id="lv_start" type="date"></div>
+          <div class="form-row"><label class="form-label">To</label><input class="form-control" id="lv_end" type="date"></div>
+          <div class="form-row"><label class="form-label">Reason</label><input class="form-control" id="lv_reason"></div>
+        </div>
+        <button class="btn btn-primary" onclick="requestLeave()">Submit Request</button>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Recent Attendance -->
+    <div class="card">
+      <h3>Recent Attendance ({{ attendance|length }} records)</h3>
+      <table><thead><tr><th>Date</th><th>Status</th><th>Check In</th><th>Check Out</th><th>Hours</th><th>Notes</th></tr></thead><tbody>
+      {% for a in attendance %}
+      <tr>
+        <td>{{ a['work_date'] }}</td>
+        <td style="{{ 'color:var(--danger);' if a['status'] in ('absent','late') else 'color:var(--success);' }}">{{ a['status'].title() }}</td>
+        <td>{{ a['check_in'] or '—' }}</td><td>{{ a['check_out'] or '—' }}</td>
+        <td>{{ a['hours_worked'] or '—' }}</td><td>{{ a['notes'] or '' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" style="color:var(--muted);">No attendance records.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <!-- Payroll history -->
+    <div class="card">
+      <h3>Payroll History</h3>
+      <table><thead><tr><th>Period</th><th>Gross</th><th>Deductions</th><th>Net</th><th>Days Worked</th><th>Absences</th></tr></thead><tbody>
+      {% for pr in payroll_history %}
+      <tr>
+        <td style="font-family:monospace;">{{ pr['period_label'] }}</td>
+        <td>${{ "%.2f"|format(pr['gross_salary']) }}</td>
+        <td style="color:var(--danger);">-${{ "%.2f"|format(pr['total_deductions']) }}</td>
+        <td style="font-weight:700;color:var(--success);">${{ "%.2f"|format(pr['net_salary']) }}</td>
+        <td>{{ pr['days_worked'] }}</td>
+        <td>{{ pr['days_absent'] }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" style="color:var(--muted);">No payroll records.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <!-- Leave requests -->
+    <div class="card">
+      <h3>Leave History</h3>
+      <table><thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Status</th><th>Reason</th></tr></thead><tbody>
+      {% for lr in leave_requests %}
+      <tr>
+        <td>{{ lr['leave_type_name'] }}</td>
+        <td>{{ lr['start_date'] }}</td><td>{{ lr['end_date'] }}</td>
+        <td>{{ lr['days'] }}</td>
+        <td style="{{ 'color:var(--success);' if lr['status']=='approved' else ('color:var(--danger);' if lr['status']=='rejected' else '') }}">{{ lr['status'].title() }}</td>
+        <td>{{ lr['reason'] or '—' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" style="color:var(--muted);">No leave requests.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <!-- Performance -->
+    <div class="card">
+      <h3>Performance Reviews</h3>
+      <table><thead><tr><th>Period</th><th>Quality</th><th>Productivity</th><th>Teamwork</th><th>Punctuality</th><th>Initiative</th><th>Overall</th></tr></thead><tbody>
+      {% for rv in reviews %}
+      <tr>
+        <td>{{ rv['review_period'] }}</td>
+        <td>{{ rv['work_quality'] or '—' }}</td><td>{{ rv['productivity'] or '—' }}</td>
+        <td>{{ rv['teamwork'] or '—' }}</td><td>{{ rv['punctuality'] or '—' }}</td>
+        <td>{{ rv['initiative'] or '—' }}</td>
+        <td style="font-weight:700;">{{ "%.1f"|format(rv['overall_score']) if rv['overall_score'] else '—' }}/10</td>
+      </tr>
+      {% else %}<tr><td colspan="7" style="color:var(--muted);">No reviews yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <!-- Contracts -->
+    <div class="card">
+      <h3>Contracts</h3>
+      <table><thead><tr><th>Type</th><th>Start</th><th>End</th><th>Salary</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+      {% for c in contracts %}
+      <tr>
+        <td>{{ c['contract_type'].replace('_',' ').title() }}</td>
+        <td>{{ c['start_date'] }}</td><td>{{ c['end_date'] or 'Ongoing' }}</td>
+        <td>{{ ('$'+("%.0f"|format(c['salary']))) if c['salary'] else '—' }}</td>
+        <td>{{ c['status'].title() }}</td><td>{{ c['notes'] or '' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" style="color:var(--muted);">No contracts.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if can_create %}
+      <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px;">
+        <h3 style="margin-bottom:10px;">Add Contract</h3>
+        <div class="err-msg" id="err-ct"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Type</label>
+            <select class="form-control" id="ct_type"><option value="permanent">Permanent</option><option value="fixed_term">Fixed Term</option><option value="probation">Probation</option></select></div>
+          <div class="form-row"><label class="form-label">Start Date</label><input class="form-control" id="ct_start" type="date"></div>
+          <div class="form-row"><label class="form-label">End Date (blank = open)</label><input class="form-control" id="ct_end" type="date"></div>
+          <div class="form-row"><label class="form-label">Salary ($)</label><input class="form-control" id="ct_salary" type="number"></div>
+          <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="ct_notes"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addContract()">Add Contract</button>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Training -->
+    <div class="card">
+      <h3>Training</h3>
+      <table><thead><tr><th>Program</th><th>Start</th><th>End</th><th>Status</th><th>Score</th><th>Certificate</th></tr></thead><tbody>
+      {% for t in training %}
+      <tr>
+        <td>{{ t['title'] }}</td><td>{{ t['start_date'] or '—' }}</td><td>{{ t['end_date'] or '—' }}</td>
+        <td>{{ t['status'].title() }}</td>
+        <td>{{ t['score'] or '—' }}</td>
+        <td>{{ 'Issued' if t['certificate_issued'] else '—' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" style="color:var(--muted);">No training enrolled.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+
+<!-- Edit Employee Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Employee — {{ emp['full_name'] }}</div>
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Full Name</label><input class="form-control" id="ed_name" value="{{ emp['full_name'] }}"></div>
+      <div class="form-row"><label class="form-label">Job Title</label><input class="form-control" id="ed_title" value="{{ emp['job_title'] }}"></div>
+      <div class="form-row"><label class="form-label">Department</label><input class="form-control" id="ed_dept" value="{{ emp['department'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="ed_phone" value="{{ emp['phone'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="ed_email" value="{{ emp['email'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Status</label>
+        <select class="form-control" id="ed_status">
+          <option value="active" {{ 'selected' if emp['status']=='active' }}>Active</option>
+          <option value="on_leave" {{ 'selected' if emp['status']=='on_leave' }}>On Leave</option>
+          <option value="terminated" {{ 'selected' if emp['status']=='terminated' }}>Terminated</option>
+        </select></div>
+      <div class="form-row"><label class="form-label">Branch</label>
+        <select class="form-control" id="ed_branch">
+          {% for b in branches %}<option value="{{ b['id'] }}" {{ 'selected' if emp['branch_id']==b['id'] }}>{{ b['name'] }}</option>{% endfor %}
+        </select></div>
+      <div class="form-row"><label class="form-label">Date Ended</label><input class="form-control" id="ed_ended" type="date" value="{{ emp['date_ended'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Basic Salary ($)</label><input class="form-control" id="ed_basic" type="number" value="{{ emp['basic_salary'] or 0 }}"></div>
+      <div class="form-row"><label class="form-label">Housing Allowance ($)</label><input class="form-control" id="ed_housing" type="number" value="{{ emp['housing_allowance'] or 0 }}"></div>
+      <div class="form-row"><label class="form-label">Transport Allowance ($)</label><input class="form-control" id="ed_transport" type="number" value="{{ emp['transport_allowance'] or 0 }}"></div>
+      <div class="form-row"><label class="form-label">Other Allowance ($)</label><input class="form-control" id="ed_other" type="number" value="{{ emp['other_allowance'] or 0 }}"></div>
+    </div>
+    <div class="err-msg" id="err-ed"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var EMP_ID = {{ emp['id'] }};
+function openEditModal(){ document.getElementById('editModal').classList.add('open'); }
+function closeModal(){ document.getElementById('editModal').classList.remove('open'); }
+document.getElementById('editModal').addEventListener('click',function(e){if(e.target===this)closeModal();});
+
+async function saveEdit(){
+  var payload={
+    full_name: document.getElementById('ed_name').value,
+    job_title: document.getElementById('ed_title').value,
+    department: document.getElementById('ed_dept').value,
+    phone: document.getElementById('ed_phone').value,
+    email: document.getElementById('ed_email').value,
+    status: document.getElementById('ed_status').value,
+    branch_id: parseInt(document.getElementById('ed_branch').value)||null,
+    date_ended: document.getElementById('ed_ended').value||null,
+    basic_salary: parseFloat(document.getElementById('ed_basic').value)||0,
+    housing_allowance: parseFloat(document.getElementById('ed_housing').value)||0,
+    transport_allowance: parseFloat(document.getElementById('ed_transport').value)||0,
+    other_allowance: parseFloat(document.getElementById('ed_other').value)||0,
+  };
+  var res=await fetch('/api/hr/employees/'+EMP_ID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload();
+  else document.getElementById('err-ed').textContent=(await res.json()).error||'Failed';
+}
+async function requestLeave(){
+  var payload={
+    employee_id: EMP_ID,
+    leave_type_id: parseInt(document.getElementById('lv_type').value),
+    start_date: document.getElementById('lv_start').value,
+    end_date: document.getElementById('lv_end').value,
+    reason: document.getElementById('lv_reason').value,
+  };
+  var res=await fetch('/api/hr/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-lv').textContent=data.error||'Failed';return;}
+  alert('Leave request submitted ('+data.days+' days)'); window.location.reload();
+}
+async function addContract(){
+  var payload={
+    employee_id: EMP_ID,
+    contract_type: document.getElementById('ct_type').value,
+    start_date: document.getElementById('ct_start').value,
+    end_date: document.getElementById('ct_end').value||null,
+    salary: parseFloat(document.getElementById('ct_salary').value)||null,
+    notes: document.getElementById('ct_notes').value,
+  };
+  var res=await fetch('/api/hr/contracts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload();
+  else document.getElementById('err-ct').textContent=(await res.json()).error||'Failed';
+}
+</script></body></html>

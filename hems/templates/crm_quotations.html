@@ -1,0 +1,123 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Quotations</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Quotations</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Quotation</h3>
+      <div class="err-msg" id="err-q"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Customer *</label>
+          <select class="form-control" id="q_cust"><option value="">— select —</option>
+            {% for c in customers %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+          </select></div>
+        <div class="form-row"><label class="form-label">Valid Until</label><input class="form-control" id="q_valid" type="date"></div>
+        <div class="form-row"><label class="form-label">Discount %</label><input class="form-control" id="q_disc" type="number" value="0" oninput="calcQTotal()"></div>
+        <div class="form-row"><label class="form-label">Tax %</label><input class="form-control" id="q_tax" type="number" value="0" oninput="calcQTotal()"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Terms</label><input class="form-control" id="q_terms" placeholder="Payment within 30 days"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="q_notes"></div>
+      </div>
+      <h3 style="margin-bottom:8px;">Line Items</h3>
+      <div id="q-lines">
+        <div class="q-line grid-2" style="background:var(--input-bg);padding:10px;border-radius:8px;margin-bottom:8px;">
+          <div class="form-row"><label class="form-label">Description</label><input class="form-control ql-desc" placeholder="Item description"></div>
+          <div class="form-row"><label class="form-label">Qty</label><input class="form-control ql-qty" type="number" value="1" oninput="calcQTotal()"></div>
+          <div class="form-row"><label class="form-label">Unit Price ($)</label><input class="form-control ql-price" type="number" step="0.01" oninput="calcQTotal()"></div>
+          <div class="form-row"><label class="form-label">Unit</label><input class="form-control ql-unit" value="pcs"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:12px;align-items:center;">
+        <button class="btn btn-secondary btn-sm" onclick="addQLine()">+ Add Line</button>
+        <span style="margin-left:auto;font-size:15px;font-weight:700;">Total: <span id="q-total" style="color:var(--accent);">$0.00</span></span>
+      </div>
+      <button class="btn btn-primary" onclick="createQuote()">Create Quotation</button>
+    </div>{% endif %}
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <div style="width:260px;flex-shrink:0;">
+        <div class="card">
+          <h3>All Quotes</h3>
+          {% for q in quotes %}
+          <a href="/crm/quotations?quot_id={{ q['id'] }}" style="display:block;padding:9px;border-radius:6px;margin-bottom:4px;background:{{ 'var(--input-bg)' if quot_id==q['id'] else 'transparent' }};border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:12px;font-family:monospace;color:var(--text);">{{ q['ref_number'] }}</div>
+            <div style="font-size:12px;color:var(--text);">{{ q['customer_name'] }}</div>
+            <div style="font-size:11px;color:var(--muted);">${{ "%.2f"|format(q['total_amount']) }} · {{ q['status'].title() }}</div>
+          </a>{% else %}<p style="font-size:13px;color:var(--muted);">No quotes yet.</p>{% endfor %}
+        </div>
+      </div>
+      {% if selected_quot %}
+      <div style="flex:1;">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <h3>{{ selected_quot['ref_number'] }} — {{ selected_quot['customer_name'] }}</h3>
+            {% if can_edit %}
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-primary btn-sm" onclick="updateStatus({{ selected_quot['id'] }},'sent')">Mark Sent</button>
+              <button class="btn btn-secondary btn-sm" style="color:var(--success);" onclick="updateStatus({{ selected_quot['id'] }},'accepted')">Accept</button>
+              <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="updateStatus({{ selected_quot['id'] }},'rejected')">Reject</button>
+            </div>{% endif %}
+          </div>
+          <div class="grid-2" style="margin-bottom:14px;">
+            <div><div class="form-label">Date</div><div>{{ selected_quot['quote_date'] }}</div></div>
+            <div><div class="form-label">Valid Until</div><div>{{ selected_quot['valid_until'] or '—' }}</div></div>
+            <div><div class="form-label">Status</div><div>{{ selected_quot['status'].title() }}</div></div>
+            <div><div class="form-label">Terms</div><div>{{ selected_quot['terms'] or '—' }}</div></div>
+          </div>
+          <table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Unit Price</th><th>Total</th></tr></thead><tbody>
+          {% for i in items %}<tr>
+            <td>{{ i['description'] }}</td><td>{{ i['qty'] }}</td><td>{{ i['unit'] }}</td>
+            <td>${{ "%.2f"|format(i['unit_price']) }}</td><td style="font-weight:700;">${{ "%.2f"|format(i['line_total']) }}</td>
+          </tr>{% endfor %}
+          </tbody></table>
+          <div style="text-align:right;margin-top:12px;border-top:1px solid var(--border);padding-top:12px;">
+            <div>Subtotal: ${{ "%.2f"|format(selected_quot['subtotal']) }}</div>
+            {% if selected_quot['discount_pct']>0 %}<div>Discount {{ selected_quot['discount_pct'] }}%: -${{ "%.2f"|format(selected_quot['subtotal']*selected_quot['discount_pct']/100) }}</div>{% endif %}
+            {% if selected_quot['tax_pct']>0 %}<div>Tax {{ selected_quot['tax_pct'] }}%</div>{% endif %}
+            <div style="font-size:18px;font-weight:800;margin-top:8px;">Total: ${{ "%.2f"|format(selected_quot['total_amount']) }}</div>
+          </div>
+        </div>
+      </div>{% else %}
+      <div style="flex:1;"><div class="card"><p style="color:var(--muted);">Select a quotation to view details.</p></div></div>{% endif %}
+    </div>
+  </div>
+</div></div>
+<script>
+function calcQTotal(){
+  var sub=0;
+  document.querySelectorAll('.q-line').forEach(function(l){sub+=(parseFloat(l.querySelector('.ql-qty').value)||0)*(parseFloat(l.querySelector('.ql-price').value)||0);});
+  var disc=parseFloat(document.getElementById('q_disc').value)||0;
+  var tax=parseFloat(document.getElementById('q_tax').value)||0;
+  var total=sub*(1-disc/100)*(1+tax/100);
+  document.getElementById('q-total').textContent='$'+total.toFixed(2);
+}
+function addQLine(){
+  var wrap=document.getElementById('q-lines');
+  var tpl=wrap.querySelector('.q-line').cloneNode(true);
+  tpl.querySelectorAll('input').forEach(function(i){i.value=(i.classList.contains('ql-qty')?'1':(i.classList.contains('ql-unit')?'pcs':''));});
+  var rm=document.createElement('button');rm.className='btn btn-secondary btn-sm';rm.style.marginTop='4px';rm.textContent='✕';rm.onclick=function(){wrap.removeChild(tpl);calcQTotal();};tpl.appendChild(rm);
+  wrap.appendChild(tpl);
+}
+async function createQuote(){
+  var items=[];
+  document.querySelectorAll('.q-line').forEach(function(l){
+    var desc=l.querySelector('.ql-desc').value;var qty=parseFloat(l.querySelector('.ql-qty').value)||0;var price=parseFloat(l.querySelector('.ql-price').value)||0;
+    if(desc&&qty&&price) items.push({description:desc,qty,unit_price:price,unit:l.querySelector('.ql-unit').value||'pcs'});
+  });
+  var cid=document.getElementById('q_cust').value;
+  if(!cid){document.getElementById('err-q').textContent='Select a customer';return;}
+  if(!items.length){document.getElementById('err-q').textContent='Add at least one item';return;}
+  var payload={customer_id:parseInt(cid),valid_until:document.getElementById('q_valid').value||null,discount_pct:parseFloat(document.getElementById('q_disc').value)||0,tax_pct:parseFloat(document.getElementById('q_tax').value)||0,terms:document.getElementById('q_terms').value,notes:document.getElementById('q_notes').value,items};
+  var res=await fetch('/api/crm/quotations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-q').textContent=data.error||'Failed';return;}
+  window.location.href='/crm/quotations?quot_id='+data.id;
+}
+async function updateStatus(id,status){
+  await fetch('/api/crm/quotations/'+id+'/status',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+  window.location.reload();
+}
+</script></body></html>

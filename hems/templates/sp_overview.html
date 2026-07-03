@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Spare Parts</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Spare Parts Overview</h1>
+    <div class="topbar-right">
+      {% if can_create and not open_session %}
+      <button class="btn btn-primary btn-sm" onclick="openSession()">Open Today's Session</button>
+      {% elif open_session %}
+      <span class="btn btn-secondary btn-sm" style="color:var(--success);">● Session Open</span>
+      <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="closeSession({{ open_session['id'] }})">Close Session</button>
+      {% endif %}
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card colored" style="background:#1e21e6;"><div class="stat-num">${{ "%.2f"|format(today_sales['v']) }}</div><div class="stat-lbl">Today's Sales</div></div>
+      <div class="stat-card colored" style="background:#046e04;"><div class="stat-num">{{ today_sales['c'] }}</div><div class="stat-lbl">Transactions Today</div></div>
+      <div class="stat-card colored" style="background:#f25b0a;"><div class="stat-num">{{ low_stock }}</div><div class="stat-lbl">Low Stock Items</div></div>
+      <div class="stat-card colored" style="background:#f5b114;"><div class="stat-num">{{ active_loans }}</div><div class="stat-lbl">Active Loans</div></div>
+    </div>
+
+    {% if overdue_loans %}
+    <div class="card" style="border-left:4px solid var(--danger);margin-bottom:20px;">
+      <h3>⚠️ Overdue Loans ({{ overdue_loans|length }})</h3>
+      <table><thead><tr><th>Ref</th><th>Customer</th><th>Type</th><th>Principal</th><th>Balance</th><th>Due Date</th></tr></thead><tbody>
+      {% for l in overdue_loans %}
+      <tr>
+        <td style="font-family:monospace;font-weight:600;">{{ l['ref_number'] }}</td>
+        <td>{{ l['customer_name'] }}</td>
+        <td>{{ l['loan_type'].title() }}</td>
+        <td>${{ "%.2f"|format(l['principal']) }}</td>
+        <td style="color:var(--danger);font-weight:700;">${{ "%.2f"|format(l['balance']) }}</td>
+        <td style="color:var(--danger);">{{ l['due_date'] }}</td>
+      </tr>
+      {% endfor %}
+      </tbody></table>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Recent Sales</h3>
+        <a href="/spare-parts/pos" class="btn btn-primary btn-sm">Go to POS →</a>
+      </div>
+      <table><thead><tr><th>Ref</th><th>Customer</th><th>Date</th><th>Payment</th><th>Total</th><th>Credit</th></tr></thead><tbody>
+      {% for s in recent_sales %}
+      <tr>
+        <td style="font-family:monospace;font-weight:600;">{{ s['ref_number'] }}</td>
+        <td>{{ s['customer_name'] or 'Walk-in' }}</td>
+        <td>{{ s['sale_date'] }}</td>
+        <td>{{ s['payment_type'].title() }}</td>
+        <td style="font-weight:700;">${{ "%.2f"|format(s['total_amount']) }}</td>
+        <td style="{{ 'color:var(--danger);' if s['credit_amount'] > 0 else '' }}">
+          {{ ('$'+("%.2f"|format(s['credit_amount']))) if s['credit_amount'] > 0 else '—' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" style="color:var(--muted);">No sales today.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+async function openSession(){
+  var cash=prompt('Opening cash amount ($):','0');
+  if(cash===null) return;
+  var res=await fetch('/api/sp/session/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({opening_cash:parseFloat(cash)||0})});
+  if(res.ok) window.location.reload();
+  else alert((await res.json()).error||'Failed');
+}
+async function closeSession(sid){
+  if(!confirm('Close today\'s session?')) return;
+  var cash=prompt('Closing cash in drawer ($):','0');
+  if(cash===null) return;
+  var res=await fetch('/api/sp/session/'+sid+'/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({closing_cash:parseFloat(cash)||0})});
+  var data=await res.json();
+  if(res.ok) { alert('Session closed. Total sales: $'+data.total_sales.toFixed(2)+' ('+data.transactions+' transactions)'); window.location.reload(); }
+  else alert(data.error||'Failed');
+}
+</script></body></html>

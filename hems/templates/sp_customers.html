@@ -1,0 +1,112 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — SP Customers</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Customers &amp; Credit</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Add Customer</h3>
+      <div class="err-msg" id="err-c"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Name *</label><input class="form-control" id="c_name"></div>
+        <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="c_phone"></div>
+        <div class="form-row"><label class="form-label">Type</label>
+          <select class="form-control" id="c_type"><option value="walk_in">Walk-in</option><option value="account">Account</option><option value="fuel_shop">Fuel Shop</option></select></div>
+        <div class="form-row"><label class="form-label">Credit Limit ($)</label><input class="form-control" id="c_limit" type="number" value="0"></div>
+        <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="c_email" type="email"></div>
+        <div class="form-row"><label class="form-label">Address</label><input class="form-control" id="c_addr"></div>
+      </div>
+      <button class="btn btn-primary" onclick="addCustomer()">Add Customer</button>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <div style="width:260px;flex-shrink:0;">
+        <div class="card">
+          <h3>Customers ({{ customers|length }})</h3>
+          {% for c in customers %}
+          <a href="/spare-parts/customers?cust_id={{ c['id'] }}" style="display:block;padding:10px;border-radius:6px;margin-bottom:4px;background:{{ 'var(--input-bg)' if cust_id==c['id'] else 'transparent' }};border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:13px;color:var(--text);">{{ c['name'] }}</div>
+            <div style="font-size:11px;color:var(--muted);">{{ c['customer_type'].replace('_',' ').title() }} · {{ c['phone'] or '—' }}</div>
+            <div style="font-size:11px;color:var(--muted);">Credit limit: ${{ "%.0f"|format(c['credit_limit']) }}</div>
+          </a>
+          {% else %}<p style="font-size:13px;color:var(--muted);">No customers.</p>{% endfor %}
+        </div>
+      </div>
+
+      {% if selected %}
+      <div style="flex:1;">
+        <div class="card" style="margin-bottom:16px;">
+          <h3>{{ selected['name'] }}</h3>
+          <div class="grid-2">
+            <div><div class="form-label">Type</div><div>{{ selected['customer_type'].replace('_',' ').title() }}</div></div>
+            <div><div class="form-label">Phone</div><div>{{ selected['phone'] or '—' }}</div></div>
+            <div><div class="form-label">Credit Limit</div><div>${{ "%.2f"|format(selected['credit_limit']) }}</div></div>
+            <div><div class="form-label">Current Balance</div>
+              <div style="font-weight:700;font-size:18px;" id="cust-bal">—</div></div>
+          </div>
+          {% if can_create %}
+          <hr class="divider">
+          <h3 style="margin-bottom:10px;">Record Payment</h3>
+          <div class="err-msg" id="err-pay"></div>
+          <div class="grid-2">
+            <div class="form-row"><label class="form-label">Amount ($)</label><input class="form-control" id="pay_amt" type="number" step="0.01"></div>
+            <div class="form-row"><label class="form-label">Reference</label><input class="form-control" id="pay_ref" placeholder="Receipt/cheque no."></div>
+            <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="pay_notes"></div>
+          </div>
+          <button class="btn btn-primary" onclick="recordPayment()">Record Payment</button>
+          {% endif %}
+        </div>
+        <div class="card">
+          <h3>Credit Ledger</h3>
+          <table><thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Amount</th><th>Balance After</th><th>Notes</th></tr></thead><tbody>
+          {% for l in ledger %}
+          <tr>
+            <td>{{ l['created_at'][:10] }}</td>
+            <td>{{ l['transaction_type'].title() }}</td>
+            <td style="font-family:monospace;font-size:12px;">{{ l['ref'] or '—' }}</td>
+            <td style="{{ 'color:var(--danger);' if l['amount'] > 0 else 'color:var(--success);' }}">
+              {{ ('+' if l['amount']>0 else '') + '$' + ("%.2f"|format(l['amount']|abs)) }}</td>
+            <td style="font-weight:600;">${{ "%.2f"|format(l['balance_after']) }}</td>
+            <td>{{ l['notes'] or '' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="6" style="color:var(--muted);">No credit transactions.</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </div>
+      {% else %}
+      <div style="flex:1;"><div class="card"><p style="color:var(--muted);">Select a customer to view credit ledger.</p></div></div>
+      {% endif %}
+    </div>
+  </div>
+</div></div>
+<script>
+var CUST_ID = {{ cust_id or 'null' }};
+{% if selected %}
+// Compute balance from ledger
+var bal = {{ ledger[0]['balance_after'] if ledger else 0 }};
+document.getElementById('cust-bal').textContent = '$'+bal.toFixed(2);
+document.getElementById('cust-bal').style.color = bal > 0 ? 'var(--danger)' : 'var(--success)';
+{% endif %}
+
+async function addCustomer(){
+  var payload={name:document.getElementById('c_name').value,phone:document.getElementById('c_phone').value,email:document.getElementById('c_email').value,address:document.getElementById('c_addr').value,customer_type:document.getElementById('c_type').value,credit_limit:parseFloat(document.getElementById('c_limit').value)||0};
+  var res=await fetch('/api/sp/customers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-c').textContent=data.error||'Failed';return;}
+  window.location.href='/spare-parts/customers?cust_id='+data.id;
+}
+
+async function recordPayment(){
+  var amt=parseFloat(document.getElementById('pay_amt').value)||0;
+  if(amt<=0){document.getElementById('err-pay').textContent='Enter a valid amount';return;}
+  var payload={customer_id:CUST_ID,amount:amt,ref:document.getElementById('pay_ref').value,notes:document.getElementById('pay_notes').value};
+  var res=await fetch('/api/sp/credits/payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-pay').textContent=data.error||'Failed';return;}
+  alert('Payment recorded. New balance: $'+data.new_balance.toFixed(2));window.location.reload();
+}
+</script></body></html>

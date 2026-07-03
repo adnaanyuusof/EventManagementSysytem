@@ -1,0 +1,95 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Warehouse Overview</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Warehouse Overview</h1>
+      <div class="topbar-right"><div class="user-pill" id="tu">—</div></div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+    <div class="content">
+
+      <div class="grid" style="margin-bottom:20px;">
+        <div class="stat-card colored" style="background:#f5b114;">
+          <div class="stat-num" style="color:#fff;">{{ warehouses|length }}</div>
+          <div class="stat-lbl" style="color:rgba(255,255,255,0.85);">Warehouses</div>
+        </div>
+        <div class="stat-card colored" style="background:#69ed11;">
+          <div class="stat-num" style="color:#1a3a00;">{{ total_products }}</div>
+          <div class="stat-lbl" style="color:rgba(0,0,0,0.65);">Active Products</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">{{ "%.0f"|format(total_value) }}</div>
+          <div class="stat-lbl">Total Units in Stock</div>
+        </div>
+        <div class="stat-card colored" style="background:#f25b0a;">
+          <div class="stat-num" style="color:#fff;">{{ alerts|length }}</div>
+          <div class="stat-lbl" style="color:rgba(255,255,255,0.85);">Open Alerts</div>
+        </div>
+      </div>
+
+      <!-- Stock Alerts -->
+      {% if alerts %}
+      <div class="card" style="border-left:4px solid var(--danger);">
+        <h3>⚠️ Stock Alerts ({{ alerts|length }})</h3>
+        <table>
+          <thead><tr><th>Product</th><th>SKU</th><th>Warehouse</th><th>Type</th><th>Current Qty</th><th>Threshold</th><th></th></tr></thead>
+          <tbody>
+          {% for a in alerts %}
+          <tr>
+            <td>{{ a['product_name'] }}</td>
+            <td style="color:var(--muted);">{{ a['sku'] }}</td>
+            <td>{{ a['warehouse_name'] }}</td>
+            <td style="color:var(--danger);font-weight:600;">{{ a['alert_type'].replace('_',' ').title() }}</td>
+            <td style="color:var(--danger);font-weight:700;">{{ a['current_qty'] }}</td>
+            <td>{{ a['threshold'] }}</td>
+            <td><button class="btn btn-secondary btn-sm" onclick="resolveAlert({{ a['id'] }}, this)">Resolve</button></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card" style="border-left:4px solid var(--success);">
+        <p style="color:var(--success);font-weight:600;">✓ All stock levels are healthy — no alerts.</p>
+      </div>
+      {% endif %}
+
+      <!-- Warehouses summary -->
+      <div class="card">
+        <h3>Warehouses</h3>
+        <table>
+          <thead><tr><th>Name</th><th>Location</th><th>Status</th></tr></thead>
+          <tbody>
+          {% for w in warehouses %}
+          <tr>
+            <td><strong>{{ w['name'] }}</strong></td>
+            <td>{{ w['location'] or '—' }}</td>
+            <td>{{ 'Active' if w['is_active'] else 'Inactive' }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>
+<script>
+async function resolveAlert(id, btn) {
+  btn.disabled = true; btn.textContent = '...';
+  var res = await fetch('/api/warehouse/alerts/' + id + '/resolve', {method:'POST'});
+  if (res.ok) window.location.reload();
+  else { btn.disabled=false; btn.textContent='Resolve'; }
+}
+</script>
+</body>
+</html>

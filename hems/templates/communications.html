@@ -1,0 +1,115 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Communications</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css">
+<style>
+.recip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:8px;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:10px;}
+.recip-item{display:flex;align-items:center;gap:8px;padding:6px;border-radius:6px;cursor:pointer;font-size:13px;}
+.recip-item:hover{background:var(--input-bg);}
+.recip-item input{flex-shrink:0;}
+</style>
+</head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Communications</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    <div class="card" style="margin-bottom:20px;">
+      <h3>📧 Send Email Report</h3>
+      <div class="err-msg" id="err-em"></div>
+
+      <div class="form-row"><label class="form-label">Recipients</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="btn btn-secondary btn-sm" onclick="setRecipientType('all_customers')">All Customers</button>
+          <button class="btn btn-secondary btn-sm" onclick="setRecipientType('all_employees')">All Employees</button>
+          <button class="btn btn-secondary btn-sm" onclick="setRecipientType('select_customers')">Select Customers</button>
+          <button class="btn btn-secondary btn-sm" onclick="setRecipientType('select_employees')">Select Employees</button>
+          <button class="btn btn-secondary btn-sm" onclick="setRecipientType('custom')">Custom Emails</button>
+        </div>
+        <div id="recip-label" style="font-size:13px;color:var(--muted);margin-bottom:8px;"></div>
+      </div>
+
+      <!-- Customer list -->
+      <div id="panel-customers" style="display:none;" class="form-row">
+        <label class="form-label">Select Customers</label>
+        <div class="recip-grid">
+          {% for c in crm_customers %}
+          <label class="recip-item"><input type="checkbox" class="cust-cb" value="{{ c['id'] }}"> {{ c['name'] }}<span style="font-size:11px;color:var(--muted);display:block;">{{ c['email'] }}</span></label>
+          {% else %}<div style="color:var(--muted);font-size:13px;">No customers with email.</div>{% endfor %}
+        </div>
+      </div>
+
+      <!-- Employee list -->
+      <div id="panel-employees" style="display:none;" class="form-row">
+        <label class="form-label">Select Employees</label>
+        <div class="recip-grid">
+          {% for e in employees %}
+          <label class="recip-item"><input type="checkbox" class="emp-cb" value="{{ e['id'] }}"> {{ e['full_name'] }}<span style="font-size:11px;color:var(--muted);display:block;">{{ e['email'] }}</span></label>
+          {% else %}<div style="color:var(--muted);font-size:13px;">No employees with email.</div>{% endfor %}
+        </div>
+      </div>
+
+      <!-- Custom emails -->
+      <div id="panel-custom" style="display:none;" class="form-row">
+        <label class="form-label">Email Addresses (comma separated)</label>
+        <input class="form-control" id="custom-emails" placeholder="email1@example.com, email2@example.com">
+      </div>
+
+      <div class="form-row"><label class="form-label">Subject *</label>
+        <input class="form-control" id="em-subject" placeholder="e.g. Monthly Statement — July 2026"></div>
+
+      <div class="form-row"><label class="form-label">Message Body</label>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Use {{name}} for recipient name, {{company}} for company name</div>
+        <textarea class="form-control" id="em-body" rows="8" style="border:none;border-bottom:2px solid var(--border);resize:vertical;font-family:inherit;font-size:13.5px;background:var(--input-bg);width:100%;padding:10px 12px;color:var(--text);" placeholder="Dear {{name}},&#10;&#10;Please find your monthly statement attached...&#10;&#10;Regards,&#10;{{company}}"></textarea></div>
+
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn btn-primary" onclick="sendEmails()">Send Emails</button>
+        <span id="em-result" style="font-size:13px;"></span>
+      </div>
+    </div>
+
+    <!-- Recent email log -->
+    <div class="card">
+      <h3>Email Log (Recent 30)</h3>
+      <table><thead><tr><th>Date</th><th>To</th><th>Subject</th><th>Status</th></tr></thead><tbody>
+      {% for l in recent_logs %}<tr>
+        <td>{{ l['created_at'][:16] }}</td>
+        <td>{{ l['recipient_name'] or l['recipient_email'] }}<br><span style="font-size:11px;color:var(--muted);">{{ l['recipient_email'] }}</span></td>
+        <td>{{ l['subject'] }}</td>
+        <td style="{{ 'color:var(--success);' if l['status']=='sent' else 'color:var(--danger);' }}">{{ l['status'].title() }}</td>
+      </tr>{% else %}<tr><td colspan="4" style="color:var(--muted);">No emails sent yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+var recipientType = '';
+function setRecipientType(type){
+  recipientType = type;
+  document.getElementById('panel-customers').style.display = (type==='select_customers') ? '' : 'none';
+  document.getElementById('panel-employees').style.display = (type==='select_employees') ? '' : 'none';
+  document.getElementById('panel-custom').style.display    = (type==='custom') ? '' : 'none';
+  var labels = {all_customers:'All customers with email',all_employees:'All active employees with email',select_customers:'Selected customers',select_employees:'Selected employees',custom:'Custom email addresses'};
+  document.getElementById('recip-label').textContent = '→ ' + (labels[type]||'');
+}
+async function sendEmails(){
+  var subj = document.getElementById('em-subject').value.trim();
+  var body = document.getElementById('em-body').value.trim();
+  if(!subj||!body){document.getElementById('err-em').textContent='Subject and body are required';return;}
+  if(!recipientType){document.getElementById('err-em').textContent='Select a recipient group first';return;}
+  var payload={recipient_type:recipientType,subject:subj,body};
+  if(recipientType==='select_customers') payload.ids=Array.from(document.querySelectorAll('.cust-cb:checked')).map(function(c){return parseInt(c.value);});
+  if(recipientType==='select_employees') payload.ids=Array.from(document.querySelectorAll('.emp-cb:checked')).map(function(c){return parseInt(c.value);});
+  if(recipientType==='custom'){
+    var emails=document.getElementById('custom-emails').value.split(',').map(function(e){return e.trim();}).filter(Boolean);
+    payload.custom_emails=emails;
+  }
+  var btn=event.target; btn.disabled=true; btn.textContent='Sending...';
+  var res=await fetch('/api/communications/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  btn.disabled=false; btn.textContent='Send Emails';
+  var data=await res.json();
+  var el=document.getElementById('em-result');
+  if(res.ok){el.style.color='var(--success)';el.textContent='✓ Sent: '+data.sent+(data.failed?'  Failed: '+data.failed:'');if(!data.failed)setTimeout(function(){window.location.reload();},1500);}
+  else{el.style.color='var(--danger)';el.textContent=data.error||'Failed';}
+}
+</script></body></html>

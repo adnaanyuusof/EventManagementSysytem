@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Dashboard</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">{{ company['company_name'] }} — Dashboard</h1>
+      <div class="topbar-right">
+        <div class="user-pill" id="topbar-user">—</div>
+      </div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{ document.getElementById('topbar-user').textContent = u.name + ' (' + u.email + ')'; });</script>
+
+    <div class="content">
+      <div class="grid" style="margin-bottom:20px;">
+        <!-- Colored stat cards as requested -->
+        <div class="stat-card colored" style="background:#1e21e6;">
+          <div class="stat-num" id="k-modules">—</div>
+          <div class="stat-lbl">Modules Access</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="k-perms">—</div>
+          <div class="stat-lbl">Permissions Granted</div>
+        </div>
+        <div class="stat-card colored" style="background:#dce61e;">
+          <div class="stat-num" style="color:#1a202c;">2</div>
+          <div class="stat-lbl" style="color:rgba(0,0,0,0.65);">Modules Live</div>
+        </div>
+        <div class="stat-card colored" style="background:#e61ea6;">
+          <div class="stat-num">12</div>
+          <div class="stat-lbl">Total Planned</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Your Access</h3>
+        <p id="roles-list" style="font-size:13.5px;color:var(--muted);line-height:1.8;">Loading...</p>
+      </div>
+
+      <div class="card">
+        <h3>Module Status</h3>
+        <table>
+          <thead><tr><th>Module</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>Auth / RBAC / Company Settings</td><td>Live</td></tr>
+            <tr><td>Vehicle &amp; Machinery (Fleet)</td><td>Live</td></tr>
+            <tr><td>Accounting</td><td>Planned</td></tr>
+            <tr><td>Construction</td><td>Planned</td></tr>
+            <tr><td>HR / Payroll</td><td>Planned</td></tr>
+            <tr><td>Customer / CRM</td><td>Planned</td></tr>
+            <tr><td>Warehouse</td><td>Planned</td></tr>
+            <tr><td>Construction Store (POS)</td><td>Planned</td></tr>
+            <tr><td>Fuel</td><td>Planned</td></tr>
+            <tr><td>Spare Parts</td><td>Planned</td></tr>
+            <tr><td>Aluminum Production</td><td>Planned</td></tr>
+            <tr><td>Welding</td><td>Planned</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+fetch('/api/me').then(r=>r.json()).then(u=>{
+  var perms = u.permissions || [];
+  var modules = perms.filter(function(p){ return p.endsWith('.view'); }).map(function(p){ return p.replace('.view',''); });
+  document.getElementById('k-modules').textContent = modules.length;
+  document.getElementById('k-perms').textContent   = perms.length;
+  document.getElementById('roles-list').textContent = modules.length
+    ? modules.join('  ·  ')
+    : 'No modules assigned.';
+});
+</script>
+</body>
+</html>

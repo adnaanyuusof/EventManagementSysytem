@@ -1,0 +1,105 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Employees</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Employees</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    <!-- Filters -->
+    <div class="card" style="padding:14px 20px;margin-bottom:16px;">
+      <form method="get" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="form-row" style="margin:0;flex:1;min-width:150px;"><label class="form-label">Search</label>
+          <input class="form-control" name="q" value="{{ q or '' }}" placeholder="Name, number, title"></div>
+        <div class="form-row" style="margin:0;"><label class="form-label">Department</label>
+          <select class="form-control" name="dept">
+            <option value="">All</option>
+            {% for d in departments %}<option value="{{ d }}" {{ 'selected' if dept==d }}>{{ d }}</option>{% endfor %}
+          </select></div>
+        <div class="form-row" style="margin:0;"><label class="form-label">Status</label>
+          <select class="form-control" name="status">
+            <option value="">All</option>
+            <option value="active" {{ 'selected' if status=='active' }}>Active</option>
+            <option value="on_leave" {{ 'selected' if status=='on_leave' }}>On Leave</option>
+            <option value="terminated" {{ 'selected' if status=='terminated' }}>Terminated</option>
+          </select></div>
+        <button class="btn btn-primary btn-sm" type="submit" style="margin-bottom:2px;">Filter</button>
+        <a href="/hr/employees" class="btn btn-secondary btn-sm" style="margin-bottom:2px;">Clear</a>
+      </form>
+    </div>
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Add Employee</h3>
+      <div class="err-msg" id="err-e"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Full Name *</label><input class="form-control" id="e_name"></div>
+        <div class="form-row"><label class="form-label">Job Title *</label><input class="form-control" id="e_title"></div>
+        <div class="form-row"><label class="form-label">Department</label><input class="form-control" id="e_dept" placeholder="Engineering, Finance, etc."></div>
+        <div class="form-row"><label class="form-label">Gender</label>
+          <select class="form-control" id="e_gender"><option value="">—</option><option>male</option><option>female</option></select></div>
+        <div class="form-row"><label class="form-label">Branch</label>
+          <select class="form-control" id="e_branch">
+            {% for b in branches %}<option value="{{ b['id'] }}">{{ b['name'] }}</option>{% endfor %}
+          </select></div>
+        <div class="form-row"><label class="form-label">Employment Type</label>
+          <select class="form-control" id="e_type"><option value="full_time">Full Time</option><option value="part_time">Part Time</option><option value="contract">Contract</option><option value="temporary">Temporary</option></select></div>
+        <div class="form-row"><label class="form-label">Date Joined</label><input class="form-control" id="e_joined" type="date"></div>
+        <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="e_phone"></div>
+        <div class="form-row"><label class="form-label">Basic Salary ($)</label><input class="form-control" id="e_basic" type="number" value="0"></div>
+        <div class="form-row"><label class="form-label">Housing Allowance ($)</label><input class="form-control" id="e_housing" type="number" value="0"></div>
+        <div class="form-row"><label class="form-label">Transport Allowance ($)</label><input class="form-control" id="e_transport" type="number" value="0"></div>
+        <div class="form-row"><label class="form-label">Other Allowance ($)</label><input class="form-control" id="e_other" type="number" value="0"></div>
+      </div>
+      <button class="btn btn-primary" onclick="addEmployee()">Add Employee</button>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h3>Employees ({{ employees|length }})</h3>
+      <table><thead><tr><th>No.</th><th>Name</th><th>Title</th><th>Dept</th><th>Branch</th><th>Type</th><th>Joined</th><th>Gross Salary</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for e in employees %}
+      {% set gross = (e['basic_salary'] or 0) + (e['housing_allowance'] or 0) + (e['transport_allowance'] or 0) + (e['other_allowance'] or 0) %}
+      <tr>
+        <td style="font-family:monospace;font-size:12px;">{{ e['employee_number'] }}</td>
+        <td><a href="/hr/employees/{{ e['id'] }}"><strong>{{ e['full_name'] }}</strong></a></td>
+        <td>{{ e['job_title'] }}</td>
+        <td>{{ e['department'] or '—' }}</td>
+        <td>{{ e['branch_name'] or '—' }}</td>
+        <td>{{ e['employment_type'].replace('_',' ').title() if e['employment_type'] else '—' }}</td>
+        <td>{{ e['date_joined'] or '—' }}</td>
+        <td>${{ "%.0f"|format(gross) }}</td>
+        <td>{{ e['status'].replace('_',' ').title() }}</td>
+        <td><a href="/hr/employees/{{ e['id'] }}" class="btn btn-secondary btn-sm">Open</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="10" style="color:var(--muted);">No employees found.</td></tr>
+      {% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+async function addEmployee() {
+  var payload = {
+    full_name: document.getElementById('e_name').value,
+    job_title: document.getElementById('e_title').value,
+    department: document.getElementById('e_dept').value,
+    gender: document.getElementById('e_gender').value||null,
+    branch_id: document.getElementById('e_branch').value||null,
+    employment_type: document.getElementById('e_type').value,
+    date_joined: document.getElementById('e_joined').value||null,
+    phone: document.getElementById('e_phone').value,
+    basic_salary: parseFloat(document.getElementById('e_basic').value)||0,
+    housing_allowance: parseFloat(document.getElementById('e_housing').value)||0,
+    transport_allowance: parseFloat(document.getElementById('e_transport').value)||0,
+    other_allowance: parseFloat(document.getElementById('e_other').value)||0,
+  };
+  var res = await fetch('/api/hr/employees',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if(!res.ok){document.getElementById('err-e').textContent=data.error||'Failed';return;}
+  window.location.href='/hr/employees/'+data.id;
+}
+</script></body></html>

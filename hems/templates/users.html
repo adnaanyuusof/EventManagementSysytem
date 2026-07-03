@@ -1,0 +1,263 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Users &amp; Roles</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+/* Professional role checkboxes */
+.role-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.role-check-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+  user-select: none;
+}
+.role-check-item:hover { border-color: var(--accent); background: var(--bg); }
+.role-check-item.checked { border-color: var(--accent); background: var(--bg); }
+.role-check-item input[type="checkbox"] { display: none; }
+.role-tick {
+  width: 18px; height: 18px;
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: border-color .15s, background .15s;
+  font-size: 11px; color: #fff;
+}
+.role-check-item.checked .role-tick {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.role-tick::after { content: ''; display: none; }
+.role-check-item.checked .role-tick::after {
+  content: '✓';
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+}
+.role-name { font-size: 13px; color: var(--text); }
+</style>
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Users &amp; Roles</h1>
+      <div class="topbar-right">
+        <div class="user-pill" id="topbar-user">—</div>
+      </div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{ document.getElementById('topbar-user').textContent = u.name; });</script>
+
+    <div class="content">
+
+      <!-- Users table - no badge highlights on roles or status -->
+      <div class="card">
+        <h3>All Users</h3>
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Email</th><th>Branch</th><th>Roles</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody>
+          {% for u in users %}
+          <tr>
+            <td><strong>{{ u['full_name'] }}</strong></td>
+            <td>{{ u['email'] }}</td>
+            <td>{{ u['branch_name'] or '—' }}</td>
+            <td style="color:var(--text-muted);font-size:13px;">
+              {% set ns = namespace(names=[]) %}
+              {% for r in roles %}
+                {% if r['id'] in user_roles.get(u['id'], []) %}
+                  {% set ns.names = ns.names + [r['name']] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.names | join(', ') or '—' }}
+            </td>
+            <td>{{ 'Active' if u['is_active'] else 'Disabled' }}</td>
+            <td>
+              <button class="btn btn-secondary btn-sm"
+                onclick="openEdit(
+                  {{ u['id'] }},
+                  {{ u['full_name']|tojson }},
+                  {{ u['email']|tojson }},
+                  {{ u['branch_id'] or 'null' }},
+                  {{ u['is_active'] }},
+                  [{{ user_roles.get(u['id'], [])|join(',') }}]
+                )">Edit</button>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Create user -->
+      <div class="card">
+        <h3>Create New User</h3>
+        <div class="err-msg" id="err-create"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Full Name</label><input class="form-control" id="c_name"></div>
+          <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="c_email" type="email"></div>
+          <div class="form-row"><label class="form-label">Temporary Password</label><input class="form-control" id="c_pass" value="ChangeMe123!"></div>
+          <div class="form-row"><label class="form-label">Branch</label>
+            <select class="form-control" id="c_branch">
+              {% for b in branches %}<option value="{{ b['id'] }}">{{ b['name'] }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Assign Roles</label>
+          <div class="role-check-grid" id="c-roles-grid">
+            {% for r in roles %}
+            <label class="role-check-item" id="c_item_{{ r['id'] }}" onclick="toggleCheck('c_cb_{{ r['id'] }}','c_item_{{ r['id'] }}')">
+              <input type="checkbox" class="c-role-cb" id="c_cb_{{ r['id'] }}" value="{{ r['id'] }}">
+              <div class="role-tick"></div>
+              <span class="role-name">{{ r['name'] }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:8px;" onclick="createUser()">Create User</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Edit User Modal -->
+<div class="modal-overlay" id="editUserModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit User</div>
+    <input type="hidden" id="eu_id">
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Full Name</label><input class="form-control" id="eu_name"></div>
+      <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="eu_email" type="email"></div>
+      <div class="form-row"><label class="form-label">Branch</label>
+        <select class="form-control" id="eu_branch">
+          {% for b in branches %}<option value="{{ b['id'] }}">{{ b['name'] }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-row"><label class="form-label">Status</label>
+        <select class="form-control" id="eu_active">
+          <option value="1">Active</option>
+          <option value="0">Disabled</option>
+        </select>
+      </div>
+      <div class="form-row" style="grid-column:1/-1;">
+        <label class="form-label">New Password <span style="font-weight:400;">(leave blank to keep)</span></label>
+        <input class="form-control" id="eu_pass" type="password" placeholder="New password">
+      </div>
+    </div>
+    <div class="form-row" style="margin-top:4px;">
+      <label class="form-label">Roles</label>
+      <div class="role-check-grid">
+        {% for r in roles %}
+        <label class="role-check-item" id="eu_item_{{ r['id'] }}" onclick="toggleCheck('eu_cb_{{ r['id'] }}','eu_item_{{ r['id'] }}')">
+          <input type="checkbox" class="eu-role-cb" id="eu_cb_{{ r['id'] }}" value="{{ r['id'] }}">
+          <div class="role-tick"></div>
+          <span class="role-name">{{ r['name'] }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="err-msg" id="err-edit"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveUser()">Save Changes</button>
+      <button class="btn btn-secondary" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleCheck(cbId, itemId) {
+  var cb   = document.getElementById(cbId);
+  var item = document.getElementById(itemId);
+  cb.checked = !cb.checked;
+  item.classList.toggle('checked', cb.checked);
+}
+
+function setChecks(prefix, checkedIds) {
+  document.querySelectorAll('[id^="' + prefix + 'item_"]').forEach(function(item) {
+    var cbId = 'eu_cb_' + item.id.replace(prefix + 'item_', '');
+    var cb = document.getElementById(cbId);
+    if (cb) {
+      cb.checked = checkedIds.indexOf(parseInt(cb.value)) !== -1;
+      item.classList.toggle('checked', cb.checked);
+    }
+  });
+}
+
+function openEdit(id, name, email, branchId, isActive, roleIds) {
+  document.getElementById('eu_id').value     = id;
+  document.getElementById('eu_name').value   = name;
+  document.getElementById('eu_email').value  = email;
+  document.getElementById('eu_active').value = isActive ? '1' : '0';
+  document.getElementById('eu_pass').value   = '';
+  var bs = document.getElementById('eu_branch');
+  for (var i = 0; i < bs.options.length; i++) {
+    bs.options[i].selected = (parseInt(bs.options[i].value) === branchId);
+  }
+  // Reset all role checkboxes
+  document.querySelectorAll('.eu-role-cb').forEach(function(cb) {
+    cb.checked = roleIds.indexOf(parseInt(cb.value)) !== -1;
+    var item = document.getElementById('eu_item_' + cb.value);
+    if (item) item.classList.toggle('checked', cb.checked);
+  });
+  document.getElementById('err-edit').textContent = '';
+  document.getElementById('editUserModal').classList.add('open');
+}
+function closeEdit() { document.getElementById('editUserModal').classList.remove('open'); }
+document.getElementById('editUserModal').addEventListener('click', function(e) {
+  if (e.target === this) closeEdit();
+});
+
+async function saveUser() {
+  var userId = document.getElementById('eu_id').value;
+  var errEl  = document.getElementById('err-edit');
+  errEl.textContent = '';
+  var payload = {
+    full_name: document.getElementById('eu_name').value,
+    email:     document.getElementById('eu_email').value,
+    branch_id: parseInt(document.getElementById('eu_branch').value),
+    is_active: parseInt(document.getElementById('eu_active').value),
+  };
+  var pass = document.getElementById('eu_pass').value;
+  if (pass.trim()) payload.password = pass;
+  var r1 = await fetch('/api/users/' + userId, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  if (!r1.ok) { errEl.textContent = (await r1.json()).error || 'Failed'; return; }
+  var roleIds = Array.from(document.querySelectorAll('.eu-role-cb:checked')).map(function(c){ return parseInt(c.value); });
+  var r2 = await fetch('/api/users/' + userId + '/roles', { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({role_ids: roleIds}) });
+  if (!r2.ok) { errEl.textContent = (await r2.json()).error || 'Failed roles'; return; }
+  window.location.reload();
+}
+
+async function createUser() {
+  var roleIds = Array.from(document.querySelectorAll('.c-role-cb:checked')).map(function(c){ return parseInt(c.value); });
+  var payload = {
+    full_name: document.getElementById('c_name').value,
+    email:     document.getElementById('c_email').value,
+    password:  document.getElementById('c_pass').value,
+    branch_id: parseInt(document.getElementById('c_branch').value),
+    role_ids:  roleIds,
+  };
+  var res  = await fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-create').textContent = data.error || 'Failed'; return; }
+  window.location.reload();
+}
+</script>
+</body>
+</html>

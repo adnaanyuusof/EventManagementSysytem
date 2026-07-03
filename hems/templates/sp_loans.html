@@ -1,0 +1,139 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — SP Loans</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Loans</h1>
+    <div class="topbar-right">
+      <form method="get" style="display:flex;gap:8px;align-items:center;">
+        <select class="form-control" name="status" style="width:130px;">
+          <option value="active" {{ 'selected' if status_filter=='active' }}>Active</option>
+          <option value="paid" {{ 'selected' if status_filter=='paid' }}>Paid</option>
+          <option value="overdue" {{ 'selected' if status_filter=='overdue' }}>Overdue</option>
+          <option value="" {{ 'selected' if not status_filter }}>All</option>
+        </select>
+        <button class="btn btn-primary btn-sm" type="submit">Filter</button>
+      </form>
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Loan</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Works for both spare parts customers and fuel shop customers. Set Type = "Fuel" for fuel shop loans.</p>
+      <div class="err-msg" id="err-l"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Customer *</label>
+          <select class="form-control" id="l_cust">
+            <option value="">— select —</option>
+            {% for c in customers %}<option value="{{ c['id'] }}">{{ c['name'] }} ({{ c['customer_type'].replace('_',' ').title() }})</option>{% endfor %}
+          </select></div>
+        <div class="form-row"><label class="form-label">Loan Type</label>
+          <select class="form-control" id="l_type">
+            <option value="general">General</option>
+            <option value="fuel">Fuel Shop</option>
+            <option value="spare_parts">Spare Parts</option>
+          </select></div>
+        <div class="form-row"><label class="form-label">Principal Amount ($) *</label><input class="form-control" id="l_amt" type="number" step="0.01"></div>
+        <div class="form-row"><label class="form-label">Interest Rate (% annual, 0 = interest-free)</label><input class="form-control" id="l_rate" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Start Date *</label><input class="form-control" id="l_start" type="date"></div>
+        <div class="form-row"><label class="form-label">Due Date</label><input class="form-control" id="l_due" type="date"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="l_notes"></div>
+      </div>
+      <button class="btn btn-primary" onclick="createLoan()">Create Loan</button>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:300px;">
+        <div class="card">
+          <h3>Loans ({{ loans|length }})</h3>
+          <table><thead><tr><th>Ref</th><th>Customer</th><th>Type</th><th>Principal</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
+          {% for l in loans %}
+          <tr style="{{ 'background:rgba(197,48,48,0.06);' if l['is_overdue'] else '' }}">
+            <td style="font-family:monospace;font-weight:600;font-size:12px;">
+              <a href="/spare-parts/loans?status={{ status_filter }}&loan_id={{ l['id'] }}">{{ l['ref_number'] }}</a></td>
+            <td>{{ l['customer_name'] }}</td>
+            <td>{{ l['loan_type'].replace('_',' ').title() }}</td>
+            <td>${{ "%.2f"|format(l['principal']) }}</td>
+            <td style="color:var(--success);">${{ "%.2f"|format(l['total_paid'] or 0) }}</td>
+            <td style="font-weight:700;{{ 'color:var(--danger);' if l['balance'] > 0 else 'color:var(--success);' }}">${{ "%.2f"|format(l['balance']) }}</td>
+            <td style="{{ 'color:var(--danger);' if l['is_overdue'] else '' }}">{{ l['due_date'] or '—' }}</td>
+            <td>{{ l['status'].title() }}{{ ' ⚠' if l['is_overdue'] else '' }}</td>
+            <td><a href="/spare-parts/loans?loan_id={{ l['id'] }}" class="btn btn-secondary btn-sm">Open</a></td>
+          </tr>
+          {% else %}<tr><td colspan="9" style="color:var(--muted);">No loans found.</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </div>
+
+      {% if selected_loan %}
+      <div style="width:300px;flex-shrink:0;">
+        <div class="card" style="margin-bottom:16px;">
+          <h3>{{ selected_loan['ref_number'] }}</h3>
+          <div style="margin-bottom:12px;">
+            <div class="form-label">Customer</div><div style="font-weight:600;">{{ selected_loan['customer_name'] }}</div>
+          </div>
+          <table><tbody>
+            <tr><td>Principal</td><td style="font-weight:700;">${{ "%.2f"|format(selected_loan['principal']) }}</td></tr>
+            <tr><td>Total Paid</td><td style="color:var(--success);">${{ "%.2f"|format(selected_loan['total_paid'] or 0) }}</td></tr>
+            <tr style="border-top:2px solid var(--border);"><td><strong>Balance</strong></td>
+              <td style="font-weight:700;font-size:18px;{{ 'color:var(--danger);' if selected_loan['balance'] > 0 else 'color:var(--success);' }}">${{ "%.2f"|format(selected_loan['balance']) }}</td></tr>
+          </tbody></table>
+          {% if can_create and selected_loan['status'] == 'active' %}
+          <hr class="divider">
+          <h3 style="margin-bottom:10px;">Record Payment</h3>
+          <div class="err-msg" id="err-lp"></div>
+          <div class="form-row"><label class="form-label">Payment Date</label><input class="form-control" id="lp_date" type="date"></div>
+          <div class="form-row"><label class="form-label">Amount ($)</label><input class="form-control" id="lp_amt" type="number" step="0.01"></div>
+          <div class="form-row"><label class="form-label">Notes</label><input class="form-control" id="lp_notes"></div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="payLoan({{ selected_loan['id'] }})">Record Payment</button>
+          {% endif %}
+        </div>
+        <div class="card">
+          <h3>Payment History</h3>
+          <table><thead><tr><th>Date</th><th>Amount</th><th>Notes</th></tr></thead><tbody>
+          {% for p in payments %}
+          <tr>
+            <td>{{ p['payment_date'] }}</td>
+            <td style="font-weight:700;color:var(--success);">${{ "%.2f"|format(p['amount']) }}</td>
+            <td>{{ p['notes'] or '—' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="3" style="color:var(--muted);">No payments yet.</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div></div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+  var el=document.getElementById('l_start');
+  if(el) el.valueAsDate=new Date();
+  var el2=document.getElementById('lp_date');
+  if(el2) el2.valueAsDate=new Date();
+});
+async function createLoan(){
+  var cid=document.getElementById('l_cust').value;
+  if(!cid){document.getElementById('err-l').textContent='Select a customer';return;}
+  var amt=parseFloat(document.getElementById('l_amt').value)||0;
+  if(amt<=0){document.getElementById('err-l').textContent='Enter a principal amount';return;}
+  var payload={customer_id:parseInt(cid),loan_type:document.getElementById('l_type').value,principal:amt,interest_rate:parseFloat(document.getElementById('l_rate').value)||0,start_date:document.getElementById('l_start').value,due_date:document.getElementById('l_due').value||null,notes:document.getElementById('l_notes').value};
+  var res=await fetch('/api/sp/loans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-l').textContent=data.error||'Failed';return;}
+  window.location.href='/spare-parts/loans?loan_id='+data.id;
+}
+async function payLoan(id){
+  var amt=parseFloat(document.getElementById('lp_amt').value)||0;
+  if(amt<=0){document.getElementById('err-lp').textContent='Enter amount';return;}
+  var payload={amount:amt,payment_date:document.getElementById('lp_date').value,notes:document.getElementById('lp_notes').value};
+  var res=await fetch('/api/sp/loans/'+id+'/payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-lp').textContent=data.error||'Failed';return;}
+  var msg='Payment recorded. Balance: $'+data.new_balance.toFixed(2);
+  if(data.status==='paid') msg+=' — LOAN FULLY PAID! ✓';
+  alert(msg); window.location.reload();
+}
+</script></body></html>

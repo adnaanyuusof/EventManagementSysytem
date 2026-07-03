@@ -1,0 +1,199 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — POS</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css">
+<style>
+.pos-layout{display:grid;grid-template-columns:1fr 360px;gap:16px;height:calc(100vh - 80px);}
+.pos-left{display:flex;flex-direction:column;gap:12px;overflow-y:auto;}
+.pos-right{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;}
+.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;}
+.prod-card{background:var(--card);border:1.5px solid var(--border);border-radius:8px;padding:12px;cursor:pointer;transition:border-color .15s;text-align:center;}
+.prod-card:hover{border-color:var(--accent);}
+.prod-card .name{font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px;}
+.prod-card .price{font-size:15px;font-weight:700;color:var(--accent);}
+.prod-card .stock{font-size:11px;color:var(--muted);}
+.cart-item{display:grid;grid-template-columns:1fr 80px 90px 24px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;}
+.cart-item input{width:70px;padding:4px 6px;background:var(--input-bg);border:none;border-bottom:1.5px solid var(--border);text-align:center;font-size:13px;color:var(--text);}
+.total-row{display:flex;justify-content:space-between;font-size:14px;padding:4px 0;}
+.total-row.grand{font-weight:700;font-size:18px;border-top:2px solid var(--border);padding-top:8px;}
+.scan-bar{display:flex;gap:8px;}
+.scan-bar input{flex:1;}
+</style>
+</head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar">
+    <h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Point of Sale</h1>
+    <div class="topbar-right">
+      {% if session_row %}<span style="font-size:13px;color:var(--success);">● Session Open</span>{% else %}<span style="font-size:13px;color:var(--danger);">⚠ No Session</span>{% endif %}
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+
+  <div class="content" style="padding:16px 20px;">
+  {% if not session_row %}
+  <div class="card" style="border-left:4px solid var(--danger);">
+    <p style="color:var(--danger);">⚠ No session is open for today. <a href="/spare-parts">Go to overview</a> to open a session first.</p>
+  </div>
+  {% endif %}
+  <div class="pos-layout">
+    <!-- LEFT: Products -->
+    <div class="pos-left">
+      <div class="scan-bar">
+        <input class="form-control" id="search" placeholder="Search product or scan barcode..." oninput="filterProducts(this.value)">
+      </div>
+      <div class="prod-grid" id="prod-grid">
+        {% for p in products %}
+        <div class="prod-card" onclick="addToCart({{ p['id'] }},'{{ p['name']|replace("'","\\'") }}',{{ p['sell_price'] }},{{ p['stock_qty'] }})">
+          <div class="name">{{ p['name'] }}</div>
+          <div class="price">${{ "%.2f"|format(p['sell_price']) }}</div>
+          <div class="stock">Stock: {{ "%.0f"|format(p['stock_qty']) }} {{ p['unit'] }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- RIGHT: Cart + Payment -->
+    <div class="pos-right">
+      <div style="font-weight:700;font-size:15px;border-bottom:1px solid var(--border);padding-bottom:10px;">🛒 Cart</div>
+
+      <div id="cart-items" style="flex:1;overflow-y:auto;min-height:100px;">
+        <div id="cart-empty" style="color:var(--muted);font-size:13px;padding:20px 0;text-align:center;">Cart is empty</div>
+      </div>
+
+      <!-- Totals -->
+      <div>
+        <div class="total-row"><span>Subtotal</span><span id="subtotal">$0.00</span></div>
+        <div class="total-row"><span>Discount %</span>
+          <input id="disc-pct" type="number" value="0" min="0" max="100" style="width:60px;background:var(--input-bg);border:none;border-bottom:1.5px solid var(--border);text-align:right;font-size:14px;color:var(--text);padding:2px 4px;" oninput="recalc()">
+        </div>
+        <div class="total-row"><span>Discount Amt</span><span id="disc-amt">$0.00</span></div>
+        <div class="total-row grand"><span>TOTAL</span><span id="grand-total">$0.00</span></div>
+      </div>
+
+      <!-- Customer + Payment -->
+      <div class="form-row"><label class="form-label">Customer</label>
+        <select class="form-control" id="customer-select">
+          <option value="">Walk-in</option>
+          {% for c in customers %}<option value="{{ c['id'] }}" data-limit="{{ c['credit_limit'] }}">{{ c['name'] }}</option>{% endfor %}
+        </select></div>
+
+      <div class="form-row"><label class="form-label">Payment Type</label>
+        <select class="form-control" id="payment-type" onchange="toggleCredit()">
+          <option value="cash">Cash</option>
+          <option value="zaad">Zaad</option>
+          <option value="edahab">Edahab</option>
+          <option value="credit">Full Credit</option>
+          <option value="mixed">Mixed (Cash + Credit)</option>
+        </select></div>
+
+      <div id="cash-row" class="form-row"><label class="form-label">Cash Received ($)</label>
+        <input class="form-control" id="cash-paid" type="number" step="0.01" oninput="recalc()"></div>
+
+      <div class="form-row"><label class="form-label">Notes</label><input class="form-control" id="notes"></div>
+
+      <div class="err-msg" id="err-pos"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;padding:13px;font-size:15px;" onclick="submitSale()" id="btn-submit">
+        ✓ Complete Sale
+      </button>
+      <button class="btn btn-secondary" style="width:100%;justify-content:center;" onclick="clearCart()">Clear Cart</button>
+    </div>
+  </div>
+  </div>
+</div></div>
+
+<script>
+var SESSION_ID = {{ session_row['id'] if session_row else 'null' }};
+var cart = {}; // {productId: {name, price, qty, stock, id}}
+var PRODUCTS = {
+  {% for p in products %}
+  {{ p['id'] }}: {id:{{ p['id'] }},name:"{{ p['name']|replace('"','&quot;') }}",price:{{ p['sell_price'] }},stock:{{ p['stock_qty'] }},unit:"{{ p['unit'] }}"},
+  {% endfor %}
+};
+
+function filterProducts(q) {
+  var q2 = q.toLowerCase();
+  document.querySelectorAll('.prod-card').forEach(function(el) {
+    var name = el.querySelector('.name').textContent.toLowerCase();
+    el.style.display = (!q2 || name.includes(q2)) ? '' : 'none';
+  });
+}
+
+function addToCart(id, name, price, stock) {
+  if (!cart[id]) cart[id] = {id, name, price, qty: 0, stock};
+  if (cart[id].qty >= stock) { alert('Max stock: ' + stock); return; }
+  cart[id].qty++;
+  renderCart();
+}
+
+function renderCart() {
+  var el = document.getElementById('cart-items');
+  var empty = document.getElementById('cart-empty');
+  var items = Object.values(cart).filter(function(i){ return i.qty > 0; });
+  if (!items.length) { el.innerHTML = ''; el.appendChild(empty); empty.style.display='block'; recalc(); return; }
+  empty.style.display = 'none';
+  el.innerHTML = items.map(function(item) {
+    return '<div class="cart-item">'+
+      '<span>'+item.name+'</span>'+
+      '<input type="number" min="0.001" step="0.001" value="'+item.qty+'" onchange="updateQty('+item.id+',this.value)">'+
+      '<span style="font-weight:700;">$'+(item.price*item.qty).toFixed(2)+'</span>'+
+      '<span style="cursor:pointer;color:var(--danger);" onclick="removeItem('+item.id+')">✕</span>'+
+    '</div>';
+  }).join('');
+  recalc();
+}
+
+function updateQty(id, val) {
+  val = parseFloat(val)||0;
+  if (val <= 0) { delete cart[id]; } else { cart[id].qty = Math.min(val, cart[id].stock); }
+  renderCart();
+}
+function removeItem(id) { delete cart[id]; renderCart(); }
+function clearCart() { cart = {}; renderCart(); }
+
+function recalc() {
+  var sub = Object.values(cart).reduce(function(s,i){ return s + i.price*i.qty; }, 0);
+  var disc = Math.min(parseFloat(document.getElementById('disc-pct').value)||0, 100);
+  var dAmt = sub * disc / 100;
+  var total = sub - dAmt;
+  document.getElementById('subtotal').textContent   = '$'+sub.toFixed(2);
+  document.getElementById('disc-amt').textContent   = '$'+dAmt.toFixed(2);
+  document.getElementById('grand-total').textContent = '$'+total.toFixed(2);
+  var ptype = document.getElementById('payment-type').value;
+  if (ptype === 'cash') document.getElementById('cash-paid').value = total.toFixed(2);
+  else if (ptype === 'credit') document.getElementById('cash-paid').value = '0';
+}
+
+function toggleCredit() {
+  var ptype = document.getElementById('payment-type').value;
+  document.getElementById('cash-row').style.display = (ptype === 'credit') ? 'none' : '';
+  recalc();
+}
+
+async function submitSale() {
+  var items = Object.values(cart).filter(function(i){ return i.qty>0; });
+  if (!items.length) { document.getElementById('err-pos').textContent='Add items to cart first'; return; }
+  var disc  = parseFloat(document.getElementById('disc-pct').value)||0;
+  var ptype = document.getElementById('payment-type').value;
+  var cid   = document.getElementById('customer-select').value;
+  var cash  = parseFloat(document.getElementById('cash-paid').value)||0;
+  if (ptype==='credit' && !cid) { document.getElementById('err-pos').textContent='Select a customer for credit sales'; return; }
+  var payload = {
+    session_id: SESSION_ID,
+    customer_id: cid ? parseInt(cid) : null,
+    payment_type: ptype,
+    discount_pct: disc,
+    cash_paid: cash,
+    notes: document.getElementById('notes').value,
+    items: items.map(function(i){ return {product_id:i.id, qty:i.qty, unit_price:i.price}; }),
+  };
+  var btn=document.getElementById('btn-submit');
+  btn.disabled=true; btn.textContent='Processing...';
+  var res=await fetch('/api/sp/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  btn.disabled=false; btn.textContent='✓ Complete Sale';
+  if (!res.ok) { document.getElementById('err-pos').textContent=data.error||'Failed'; return; }
+  var msg='Sale '+data.ref_number+' — Total: $'+data.total.toFixed(2);
+  if(data.credit_amount>0) msg += '\nCredit: $'+data.credit_amount.toFixed(2);
+  alert(msg);
+  clearCart();
+  document.getElementById('err-pos').textContent='';
+}
+</script></body></html>

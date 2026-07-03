@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Welding</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Welding Work Orders</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card colored" style="background:#1e21e6;"><div class="stat-num">{{ orders|length }}</div><div class="stat-lbl">Total Orders</div></div>
+      <div class="stat-card colored" style="background:#f5b114;"><div class="stat-num">{{ in_progress }}</div><div class="stat-lbl">In Progress</div></div>
+      <div class="stat-card"><div class="stat-num">{{ pending }}</div><div class="stat-lbl">Pending</div></div>
+      <div class="stat-card colored" style="background:#046e04;"><div class="stat-num">${{ "%.0f"|format(total_rev) }}</div><div class="stat-lbl">Completed Revenue</div></div>
+    </div>
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Work Order</h3>
+      <div class="err-msg" id="err-w"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Description *</label><input class="form-control" id="w_desc" placeholder="e.g. Steel gate fabrication 3x2m"></div>
+        <div class="form-row"><label class="form-label">Client</label><input class="form-control" id="w_client"></div>
+        <div class="form-row"><label class="form-label">Work Type</label>
+          <select class="form-control" id="w_type"><option value="general">General</option><option value="structural">Structural</option><option value="pipe">Pipe</option><option value="ornamental">Ornamental</option></select></div>
+        <div class="form-row"><label class="form-label">Assigned To</label>
+          <select class="form-control" id="w_emp"><option value="">— select —</option>{% for e in employees %}<option value="{{ e['id'] }}">{{ e['full_name'] }}</option>{% endfor %}</select></div>
+        <div class="form-row"><label class="form-label">Order Date</label><input class="form-control" id="w_date" type="date"></div>
+        <div class="form-row"><label class="form-label">Due Date</label><input class="form-control" id="w_due" type="date"></div>
+        <div class="form-row"><label class="form-label">Est. Hours</label><input class="form-control" id="w_hours" type="number" step="0.5" value="0"></div>
+        <div class="form-row"><label class="form-label">Labour Cost ($)</label><input class="form-control" id="w_labour" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Material Cost ($)</label><input class="form-control" id="w_mat" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Notes</label><input class="form-control" id="w_notes"></div>
+      </div>
+      <button class="btn btn-primary" onclick="createWO()">Create Work Order</button>
+    </div>{% endif %}
+
+    <div class="card">
+      <h3>Work Orders</h3>
+      <div style="overflow-x:auto;">
+      <table><thead><tr><th>Ref</th><th>Description</th><th>Client</th><th>Type</th><th>Assigned</th><th>Due</th><th>Labour</th><th>Material</th><th>Total</th><th>Status</th></tr></thead><tbody>
+      {% for o in orders %}<tr>
+        <td style="font-family:monospace;font-size:12px;">{{ o['ref_number'] }}</td>
+        <td>{{ o['description'] }}</td>
+        <td>{{ o['client'] or '—' }}</td>
+        <td>{{ o['work_type'].title() }}</td>
+        <td>{{ o['assigned_name'] or '—' }}</td>
+        <td>{{ o['due_date'] or '—' }}</td>
+        <td>${{ "%.2f"|format(o['labour_cost'] or 0) }}</td>
+        <td>${{ "%.2f"|format(o['material_cost'] or 0) }}</td>
+        <td style="font-weight:700;">${{ "%.2f"|format(o['total_cost'] or 0) }}</td>
+        <td><select class="form-control" style="border:none;background:transparent;padding:0;font-size:13px;" onchange="updateWO({{ o['id'] }},this.value)" {% if not can_edit %}disabled{% endif %}>
+          {% for s in ['pending','in_progress','completed','invoiced'] %}
+          <option value="{{ s }}" {{ 'selected' if o['status']==s }}>{{ s.replace('_',' ').title() }}</option>{% endfor %}
+        </select></td>
+      </tr>{% else %}<tr><td colspan="10" style="color:var(--muted);">No work orders.</td></tr>{% endfor %}
+      </tbody></table>
+      </div>
+    </div>
+  </div>
+</div></div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){var d=document.getElementById('w_date');if(d)d.valueAsDate=new Date();});
+async function createWO(){
+  var lab=parseFloat(document.getElementById('w_labour').value)||0;var mat=parseFloat(document.getElementById('w_mat').value)||0;
+  var payload={description:document.getElementById('w_desc').value,client:document.getElementById('w_client').value,work_type:document.getElementById('w_type').value,assigned_to:document.getElementById('w_emp').value||null,order_date:document.getElementById('w_date').value,due_date:document.getElementById('w_due').value||null,estimated_hours:parseFloat(document.getElementById('w_hours').value)||0,labour_cost:lab,material_cost:mat,total_cost:lab+mat,notes:document.getElementById('w_notes').value};
+  if(!payload.description){document.getElementById('err-w').textContent='Description required';return;}
+  var res=await fetch('/api/welding/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-w').textContent=(await res.json()).error||'Failed';
+}
+async function updateWO(id,status){
+  await fetch('/api/welding/orders/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+}
+</script></body></html>

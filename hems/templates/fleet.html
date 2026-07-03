@@ -1,0 +1,160 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Fleet</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Vehicle &amp; Machinery</h1>
+      <div class="topbar-right">
+        <div class="user-pill" id="topbar-user">—</div>
+      </div>
+    </div>
+    <script>
+    fetch('/api/me').then(r=>r.json()).then(u=>{ document.getElementById('topbar-user').textContent = u.name; });
+    </script>
+
+    <div class="content">
+
+      <!-- Summary cards -->
+      <div class="grid" style="margin-bottom:20px;">
+        <div class="stat-card colored" style="background:#1e21e6;"><div class="stat-num">{{ vehicles|length }}</div><div class="stat-lbl">Total Vehicles</div></div>
+        <div class="stat-card colored" style="background:#90ee90;"><div class="stat-num" style="color:#1a3a0a;">{{ vehicles|selectattr('status','eq','active')|list|length }}</div><div class="stat-lbl" style="color:rgba(0,0,0,0.65);">Active</div></div>
+        <div class="stat-card colored" style="background:#f5b114;"><div class="stat-num">{{ vehicles|selectattr('status','eq','in_maintenance')|list|length }}</div><div class="stat-lbl">In Maintenance</div></div>
+        <div class="stat-card colored" style="background:#e61ea6;"><div class="stat-num">{{ drivers|length }}</div><div class="stat-lbl">Drivers</div></div>
+      </div>
+
+      <!-- Report section (shown when ?action=report) -->
+      {% if request.args.get('action') == 'report' %}
+      <div class="card">
+        <h3>Fleet Profitability Report</h3>
+        <table>
+          <thead><tr><th>Asset</th><th>Type</th><th>Revenue</th><th>Maint. Cost</th><th>Other Expenses</th><th>Net</th></tr></thead>
+          <tbody>
+          {% for v in vehicles %}
+          {% set p = profitability[v['id']] %}
+          <tr>
+            <td><a href="/fleet/{{ v['id'] }}">{{ v['asset_code'] }}</a></td>
+            <td>{{ v['type'] }}</td>
+            <td>${{ "%.2f"|format(p['revenue']) }}</td>
+            <td>${{ "%.2f"|format(p['maintenance_cost']) }}</td>
+            <td>${{ "%.2f"|format(p['other_expenses']) }}</td>
+            <td class="{{ 'pos' if p['net'] >= 0 else 'neg' }}">${{ "%.2f"|format(p['net']) }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      <!-- Add Vehicle form (shown when ?action=add_vehicle) -->
+      {% if can_create and request.args.get('action') == 'add_vehicle' %}
+      <div class="card">
+        <h3>Add Vehicle</h3>
+        <div id="err-v" class="err-msg"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Asset Code</label><input class="form-control" id="asset_code" placeholder="HAM-TRK-003"></div>
+          <div class="form-row"><label class="form-label">Type</label><input class="form-control" id="type" placeholder="Truck / Excavator / Pickup"></div>
+          <div class="form-row"><label class="form-label">Plate Number</label><input class="form-control" id="plate_number"></div>
+          <div class="form-row"><label class="form-label">Make</label><input class="form-control" id="make"></div>
+          <div class="form-row"><label class="form-label">Model</label><input class="form-control" id="model"></div>
+          <div class="form-row"><label class="form-label">Year</label><input class="form-control" id="year" type="number"></div>
+          <div class="form-row"><label class="form-label">Branch</label>
+            <select class="form-control" id="branch_id">{% for b in branches %}<option value="{{ b['id'] }}">{{ b['name'] }}</option>{% endfor %}</select></div>
+          <div class="form-row"><label class="form-label">Assigned Driver</label>
+            <select class="form-control" id="assigned_driver_id">
+              <option value="">— none —</option>
+              {% for d in drivers %}<option value="{{ d['id'] }}">{{ d['full_name'] }}</option>{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">Purchase Cost ($)</label><input class="form-control" id="purchase_cost" type="number" step="0.01"></div>
+          <div class="form-row"><label class="form-label">Purchase Date</label><input class="form-control" id="purchase_date" type="date"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addVehicle()">Add Vehicle</button>
+      </div>
+      {% endif %}
+
+      <!-- Add Driver form (shown when ?action=add_driver) -->
+      {% if can_create and request.args.get('action') == 'add_driver' %}
+      <div class="card">
+        <h3>Add Driver</h3>
+        <div id="err-d" class="err-msg"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Full Name</label><input class="form-control" id="d_full_name"></div>
+          <div class="form-row"><label class="form-label">License Number</label><input class="form-control" id="d_license"></div>
+          <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="d_phone"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addDriver()">Add Driver</button>
+      </div>
+      {% endif %}
+
+      <!-- Vehicle list -->
+      <div class="card">
+        <h3>Vehicles</h3>
+        <table>
+          <thead>
+            <tr><th>Asset Code</th><th>Type</th><th>Plate</th><th>Driver</th><th>Branch</th><th>Status</th><th>Odometer</th><th>Net</th><th></th></tr>
+          </thead>
+          <tbody>
+          {% for v in vehicles %}
+          {% set p = profitability[v['id']] %}
+          <tr>
+            <td><a href="/fleet/{{ v['id'] }}"><strong>{{ v['asset_code'] }}</strong></a></td>
+            <td>{{ v['type'] }}</td>
+            <td>{{ v['plate_number'] or '—' }}</td>
+            <td>{{ v['driver_name'] or '—' }}</td>
+            <td>{{ v['branch_name'] or '—' }}</td>
+            <td>
+              {% if v['status'] == 'active' %}Active
+              {% elif v['status'] == 'in_maintenance' %}In Maintenance
+              {% else %}<span class="badge">{{ v['status'] }}</span>{% endif %}
+            </td>
+            <td>{{ "%.0f"|format(v['odometer_km']) }} km</td>
+            <td class="{{ 'pos' if p['net'] >= 0 else 'neg' }}">${{ "%.2f"|format(p['net']) }}</td>
+            <td><a href="/fleet/{{ v['id'] }}" class="btn btn-secondary btn-sm">Open</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" style="color:var(--text-muted);font-size:13px;">No vehicles yet. Use Add Vehicle to get started.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>
+<script>
+async function addVehicle() {
+  var payload = {
+    asset_code: document.getElementById('asset_code').value,
+    type: document.getElementById('type').value,
+    plate_number: document.getElementById('plate_number').value,
+    make: document.getElementById('make').value,
+    model: document.getElementById('model').value,
+    year: parseInt(document.getElementById('year').value) || null,
+    branch_id: parseInt(document.getElementById('branch_id').value) || null,
+    assigned_driver_id: document.getElementById('assigned_driver_id').value ? parseInt(document.getElementById('assigned_driver_id').value) : null,
+    purchase_cost: parseFloat(document.getElementById('purchase_cost').value) || null,
+    purchase_date: document.getElementById('purchase_date').value || null,
+  };
+  var res = await fetch('/api/fleet/vehicles', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-v').textContent = data.error || 'Failed'; return; }
+  window.location.href = '/fleet/' + data.id;
+}
+async function addDriver() {
+  var payload = { full_name: document.getElementById('d_full_name').value, license_number: document.getElementById('d_license').value, phone: document.getElementById('d_phone').value };
+  var res = await fetch('/api/fleet/drivers', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-d').textContent = data.error || 'Failed'; return; }
+  window.location.href = '/fleet';
+}
+</script>
+</body>
+</html>

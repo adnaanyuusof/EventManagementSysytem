@@ -1,0 +1,114 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Accounting</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Accounting</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
+      <!-- Trial Balance -->
+      <div class="card" style="overflow-y:auto;max-height:420px;">
+        <h3>Trial Balance</h3>
+        <table><thead><tr><th>Code</th><th>Account</th><th>Type</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
+        {% for t in trial %}
+        {% if t['total_debit'] > 0 or t['total_credit'] > 0 %}
+        <tr>
+          <td style="font-family:monospace;font-size:12px;">{{ t['code'] }}</td>
+          <td>{{ t['name'] }}</td>
+          <td style="font-size:11px;color:var(--muted);">{{ t['account_type'].title() }}</td>
+          <td>{{ ('$'+("%.2f"|format(t['total_debit']))) if t['total_debit'] > 0 else '—' }}</td>
+          <td>{{ ('$'+("%.2f"|format(t['total_credit']))) if t['total_credit'] > 0 else '—' }}</td>
+        </tr>{% endif %}
+        {% else %}<tr><td colspan="5" style="color:var(--muted);">No journal entries yet.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+
+      <!-- Chart of Accounts -->
+      <div class="card" style="overflow-y:auto;max-height:420px;">
+        <h3>Chart of Accounts ({{ accounts|length }})</h3>
+        <table><thead><tr><th>Code</th><th>Name</th><th>Type</th></tr></thead><tbody>
+        {% for a in accounts %}
+        <tr style="{{ 'font-weight:700;' if not a['parent_id'] else '' }}">
+          <td style="font-family:monospace;font-size:12px;padding-left:{{ '6px' if a['parent_id'] else '0' }};">
+            {{ a['code'] }}</td>
+          <td style="padding-left:{{ '16px' if a['parent_id'] else '0' }};">{{ a['name'] }}</td>
+          <td style="font-size:11px;color:var(--muted);">{{ a['account_type'].title() }}</td>
+        </tr>{% endfor %}
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- Journal Entry Form -->
+    {% if can_create %}
+    <div class="card" style="margin-bottom:20px;">
+      <h3>New Journal Entry</h3>
+      <div class="err-msg" id="err-je"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Date *</label><input class="form-control" id="je_date" type="date"></div>
+        <div class="form-row"><label class="form-label">Description *</label><input class="form-control" id="je_desc" placeholder="e.g. Payment received from customer"></div>
+      </div>
+      <h3 style="margin:10px 0 8px;">Lines (debits must equal credits)</h3>
+      <div id="je-lines">
+        <div class="je-line grid-2" style="background:var(--input-bg);padding:10px;border-radius:8px;margin-bottom:8px;">
+          <div class="form-row"><label class="form-label">Account</label>
+            <select class="form-control je-acc">
+              {% for a in accounts %}{% if a['parent_id'] %}<option value="{{ a['id'] }}">{{ a['code'] }} — {{ a['name'] }}</option>{% endif %}{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">Debit ($)</label><input class="form-control je-debit" type="number" step="0.01" value="0" oninput="checkBalance()"></div>
+          <div class="form-row"><label class="form-label">Credit ($)</label><input class="form-control je-credit" type="number" step="0.01" value="0" oninput="checkBalance()"></div>
+          <div class="form-row"><label class="form-label">Note</label><input class="form-control je-note"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+        <button class="btn btn-secondary btn-sm" onclick="addJELine()">+ Add Line</button>
+        <span style="margin-left:auto;font-size:13px;" id="balance-check"></span>
+      </div>
+      <button class="btn btn-primary" onclick="postJE()">Post Journal Entry</button>
+    </div>{% endif %}
+
+    <!-- Recent Entries -->
+    <div class="card">
+      <h3>Recent Journal Entries</h3>
+      <table><thead><tr><th>Ref</th><th>Date</th><th>Description</th><th>Source</th><th>Lines</th></tr></thead><tbody>
+      {% for je in recent_je %}<tr>
+        <td style="font-family:monospace;font-weight:600;font-size:12px;">{{ je['ref_number'] }}</td>
+        <td>{{ je['entry_date'] }}</td><td>{{ je['description'] }}</td>
+        <td style="font-size:11px;color:var(--muted);">{{ je['source_module'] or 'manual' }}</td>
+        <td>{{ je['line_count'] }}</td>
+      </tr>{% else %}<tr><td colspan="5" style="color:var(--muted);">No entries yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){var d=document.getElementById('je_date');if(d)d.valueAsDate=new Date();});
+function checkBalance(){
+  var deb=0,cred=0;
+  document.querySelectorAll('.je-line').forEach(function(l){deb+=parseFloat(l.querySelector('.je-debit').value)||0;cred+=parseFloat(l.querySelector('.je-credit').value)||0;});
+  var el=document.getElementById('balance-check');
+  if(Math.abs(deb-cred)<0.01){el.textContent='✓ Balanced ($'+deb.toFixed(2)+')';el.style.color='var(--success)';}
+  else{el.textContent='⚠ Debits $'+deb.toFixed(2)+' ≠ Credits $'+cred.toFixed(2);el.style.color='var(--danger)';}
+}
+function addJELine(){
+  var wrap=document.getElementById('je-lines');
+  var tpl=wrap.querySelector('.je-line').cloneNode(true);
+  tpl.querySelectorAll('.je-debit,.je-credit').forEach(function(i){i.value='0';i.oninput=checkBalance;});
+  tpl.querySelector('.je-note').value='';
+  var rm=document.createElement('button');rm.className='btn btn-secondary btn-sm';rm.style.marginTop='4px';rm.textContent='✕';rm.onclick=function(){wrap.removeChild(tpl);checkBalance();};tpl.appendChild(rm);
+  wrap.appendChild(tpl);
+}
+async function postJE(){
+  var lines=[];
+  document.querySelectorAll('.je-line').forEach(function(l){
+    var acc=l.querySelector('.je-acc').value;var deb=parseFloat(l.querySelector('.je-debit').value)||0;var cred=parseFloat(l.querySelector('.je-credit').value)||0;
+    if(acc&&(deb>0||cred>0)) lines.push({account_id:parseInt(acc),debit:deb,credit:cred,description:l.querySelector('.je-note').value});
+  });
+  var payload={entry_date:document.getElementById('je_date').value,description:document.getElementById('je_desc').value,lines};
+  var res=await fetch('/api/accounting/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-je').textContent=data.error||'Failed';return;}
+  alert('Posted: '+data.ref_number);window.location.reload();
+}
+</script></body></html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Branches</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+.branch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.branch-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  position: relative;
+  transition: background .25s;
+}
+.branch-card-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: #046e04;
+  display: inline-block;
+  margin-right: 6px;
+}
+.branch-card-name { font-size: 15px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; }
+.branch-card-location { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; min-height: 18px; }
+.branch-card-status { font-size: 12px; color: #046e04; font-weight: 600; }
+.branch-card-status.inactive { color: var(--danger); }
+.branch-card-actions { display: flex; gap: 8px; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+</style>
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Branches</h1>
+      <div class="topbar-right">
+        <div class="user-pill" id="topbar-user">—</div>
+      </div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{ document.getElementById('topbar-user').textContent = u.name; });</script>
+
+    <div class="content">
+
+      <!-- Branch cards -->
+      <div class="branch-grid">
+        {% for b in branches %}
+        <div class="branch-card" id="bc-{{ b['id'] }}">
+          <div class="branch-card-name">
+            <span class="branch-card-dot"></span>
+            {{ b['name'] }}
+          </div>
+          <div class="branch-card-location">{{ b['location'] or 'No location set' }}</div>
+          <div class="branch-card-status {{ '' if b['is_active'] else 'inactive' }}">
+            {{ '● Active' if b['is_active'] else '● Inactive' }}
+          </div>
+          <div class="branch-card-actions">
+            <button class="btn btn-secondary btn-sm" onclick="openEdit({{ b['id'] }}, {{ b['name']|tojson }}, {{ (b['location'] or '')|tojson }}, {{ b['is_active'] }})">Edit</button>
+            <button class="btn btn-secondary btn-sm" onclick="toggleActive({{ b['id'] }}, {{ 0 if b['is_active'] else 1 }})">
+              {{ 'Deactivate' if b['is_active'] else 'Activate' }}
+            </button>
+            <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteBranch({{ b['id'] }}, {{ b['name']|tojson }})">Remove</button>
+          </div>
+        </div>
+        {% else %}
+        <p style="color:var(--text-muted);">No branches yet.</p>
+        {% endfor %}
+      </div>
+
+      <!-- Add branch -->
+      <div class="card">
+        <h3>Add Branch</h3>
+        <div class="err-msg" id="err-add"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Branch Name</label><input class="form-control" id="b_name" placeholder="e.g. Mogadishu Branch"></div>
+          <div class="form-row"><label class="form-label">Location</label><input class="form-control" id="b_location" placeholder="City, Country"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addBranch()">Add Branch</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Edit Branch Modal -->
+<div class="modal-overlay" id="editBranchModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Branch</div>
+    <input type="hidden" id="eb_id">
+    <div class="form-row"><label class="form-label">Branch Name</label><input class="form-control" id="eb_name"></div>
+    <div class="form-row"><label class="form-label">Location</label><input class="form-control" id="eb_location"></div>
+    <div class="form-row"><label class="form-label">Status</label>
+      <select class="form-control" id="eb_active">
+        <option value="1">Active</option>
+        <option value="0">Inactive</option>
+      </select>
+    </div>
+    <div class="err-msg" id="err-edit"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveBranch()">Save</button>
+      <button class="btn btn-secondary" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openEdit(id, name, location, isActive) {
+  document.getElementById('eb_id').value       = id;
+  document.getElementById('eb_name').value     = name;
+  document.getElementById('eb_location').value = location;
+  document.getElementById('eb_active').value   = isActive ? '1' : '0';
+  document.getElementById('err-edit').textContent = '';
+  document.getElementById('editBranchModal').classList.add('open');
+}
+function closeEdit() { document.getElementById('editBranchModal').classList.remove('open'); }
+document.getElementById('editBranchModal').addEventListener('click', function(e){ if(e.target===this) closeEdit(); });
+
+async function addBranch() {
+  var payload = { name: document.getElementById('b_name').value, location: document.getElementById('b_location').value };
+  var res  = await fetch('/api/branches', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-add').textContent = data.error || 'Failed'; return; }
+  window.location.reload();
+}
+
+async function saveBranch() {
+  var id      = document.getElementById('eb_id').value;
+  var payload = {
+    name:      document.getElementById('eb_name').value,
+    location:  document.getElementById('eb_location').value,
+    is_active: parseInt(document.getElementById('eb_active').value),
+  };
+  var res = await fetch('/api/branches/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  if (!res.ok) { document.getElementById('err-edit').textContent = (await res.json()).error || 'Failed'; return; }
+  window.location.reload();
+}
+
+async function toggleActive(id, newVal) {
+  await fetch('/api/branches/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_active: newVal}) });
+  window.location.reload();
+}
+
+async function deleteBranch(id, name) {
+  if (!confirm('Remove branch "' + name + '"? This cannot be undone.')) return;
+  var res  = await fetch('/api/branches/' + id, { method:'DELETE' });
+  var data = await res.json();
+  if (!res.ok) { alert(data.error || 'Cannot delete'); return; }
+  window.location.reload();
+}
+</script>
+</body>
+</html>

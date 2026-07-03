@@ -1,0 +1,254 @@
+<div class="sidebar" id="sidebar">
+
+  <!-- Brand with HAMCO logo -->
+  <div class="brand-wrap">
+    <img src="/static/hamco_logo_80.png" alt="HAMCO Logo" class="sidebar-logo-img">
+    <div>
+      <div class="brand-name">HEMS</div>
+      <div class="brand-sub">HAMCO Enterprise</div>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+
+    <div class="nav-item">
+      <a class="nav-link {% if request.path=='/dashboard' %}active{% endif %}" href="/dashboard">
+        <span><span class="nav-icon">🏠</span>Dashboard</span>
+      </a>
+    </div>
+
+    <!-- Vehicle accordion -->
+    <div class="nav-item">
+      <div class="nav-link {% if '/fleet' in request.path %}active open{% endif %}"
+           id="nav-fleet-toggle" onclick="toggleNav('fleet-sub','nav-fleet-toggle')">
+        <span><span class="nav-icon">🚛</span>Vehicle &amp; Machinery</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/fleet' in request.path %}open{% endif %}" id="fleet-sub">
+        <a href="/fleet" class="{% if request.path=='/fleet' and not request.args.get('action') %}active{% endif %}">
+          <span class="sub-dot"></span>Vehicle List</a>
+        <a href="/fleet?action=add_vehicle" class="{% if request.args.get('action')=='add_vehicle' %}active{% endif %}">
+          <span class="sub-dot"></span>Add Vehicle</a>
+        <a href="/fleet?action=add_driver" class="{% if request.args.get('action')=='add_driver' %}active{% endif %}">
+          <span class="sub-dot"></span>Add Driver</a>
+        <a href="/fleet?action=report" class="{% if request.args.get('action')=='report' %}active{% endif %}">
+          <span class="sub-dot"></span>Report</a>
+      </div>
+    </div>
+
+    <!-- Warehouse accordion -->
+    <div class="nav-item">
+      <div class="nav-link {% if '/warehouse' in request.path %}active open{% endif %}"
+           id="nav-wh-toggle" onclick="toggleNav('wh-sub','nav-wh-toggle')">
+        <span><span class="nav-icon">📦</span>Warehouse</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/warehouse' in request.path %}open{% endif %}" id="wh-sub">
+        <a href="/warehouse" class="{% if request.path=='/warehouse' %}active{% endif %}">
+          <span class="sub-dot"></span>Overview &amp; Alerts</a>
+        <a href="/warehouse/inventory" class="{% if request.path=='/warehouse/inventory' %}active{% endif %}">
+          <span class="sub-dot"></span>Inventory</a>
+        <a href="/warehouse/receive" class="{% if request.path=='/warehouse/receive' %}active{% endif %}">
+          <span class="sub-dot"></span>Receiving</a>
+        <a href="/warehouse/transfers" class="{% if request.path=='/warehouse/transfers' %}active{% endif %}">
+          <span class="sub-dot"></span>Transfers</a>
+        <a href="/warehouse/batches" class="{% if request.path=='/warehouse/batches' %}active{% endif %}">
+          <span class="sub-dot"></span>Batch Tracking</a>
+        <a href="/warehouse/reports" class="{% if request.path=='/warehouse/reports' %}active{% endif %}">
+          <span class="sub-dot"></span>Reports</a>
+      </div>
+    </div>
+
+    <div class="nav-item">
+      <div class="nav-link {% if '/hr' in request.path %}active open{% endif %}"
+           id="nav-hr-toggle" onclick="toggleNav('hr-sub','nav-hr-toggle')">
+        <span><span class="nav-icon">👨‍💼</span>Staff / HR</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/hr' in request.path %}open{% endif %}" id="hr-sub">
+        <a href="/hr" class="{% if request.path=='/hr' %}active{% endif %}">
+          <span class="sub-dot"></span>Overview</a>
+        <a href="/hr/employees" class="{% if '/hr/employees' in request.path %}active{% endif %}">
+          <span class="sub-dot"></span>Employees</a>
+        <a href="/hr/attendance" class="{% if request.path=='/hr/attendance' %}active{% endif %}">
+          <span class="sub-dot"></span>Attendance</a>
+        <a href="/hr/attendance/scanner" class="{% if request.path=='/hr/attendance/scanner' %}active{% endif %}">
+          <span class="sub-dot"></span>Barcode Scanner</a>
+        <a href="/hr/leave" class="{% if request.path=='/hr/leave' %}active{% endif %}">
+          <span class="sub-dot"></span>Leave</a>
+        <a href="/hr/payroll" class="{% if request.path=='/hr/payroll' %}active{% endif %}">
+          <span class="sub-dot"></span>Payroll</a>
+        <a href="/hr/recruitment" class="{% if request.path=='/hr/recruitment' %}active{% endif %}">
+          <span class="sub-dot"></span>Recruitment</a>
+        <a href="/hr/performance" class="{% if request.path=='/hr/performance' %}active{% endif %}">
+          <span class="sub-dot"></span>Performance</a>
+        <a href="/hr/training" class="{% if request.path=='/hr/training' %}active{% endif %}">
+          <span class="sub-dot"></span>Training</a>
+      </div>
+    </div>
+
+    <!-- Spare Parts accordion -->
+    <div class="nav-item">
+      <div class="nav-link {% if '/spare-parts' in request.path %}active open{% endif %}"
+           id="nav-sp-toggle" onclick="toggleNav('sp-sub','nav-sp-toggle')">
+        <span><span class="nav-icon">🔧</span>Spare Parts</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/spare-parts' in request.path %}open{% endif %}" id="sp-sub">
+        <a href="/spare-parts" class="{% if request.path=='/spare-parts' %}active{% endif %}">
+          <span class="sub-dot"></span>Overview</a>
+        <a href="/spare-parts/pos" class="{% if request.path=='/spare-parts/pos' %}active{% endif %}">
+          <span class="sub-dot"></span>POS</a>
+        <a href="/spare-parts/inventory" class="{% if request.path=='/spare-parts/inventory' %}active{% endif %}">
+          <span class="sub-dot"></span>Inventory</a>
+        <a href="/spare-parts/customers" class="{% if request.path=='/spare-parts/customers' %}active{% endif %}">
+          <span class="sub-dot"></span>Customers &amp; Credit</a>
+        <a href="/spare-parts/loans" class="{% if request.path=='/spare-parts/loans' %}active{% endif %}">
+          <span class="sub-dot"></span>Loans</a>
+      </div>
+    </div>
+
+    <!-- Fuel accordion -->
+    <div class="nav-item">
+      <div class="nav-link {% if '/fuel' in request.path %}active open{% endif %}"
+           id="nav-fuel-toggle" onclick="toggleNav('fuel-sub','nav-fuel-toggle')">
+        <span><span class="nav-icon">⛽</span>Fuel</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/fuel' in request.path %}open{% endif %}" id="fuel-sub">
+        <a href="/fuel" class="{% if request.path=='/fuel' %}active{% endif %}"><span class="sub-dot"></span>Overview</a>
+        <a href="/fuel/pos" class="{% if request.path=='/fuel/pos' %}active{% endif %}"><span class="sub-dot"></span>POS</a>
+        <a href="/fuel/credits" class="{% if request.path=='/fuel/credits' %}active{% endif %}"><span class="sub-dot"></span>Credit Accounts</a>
+        <a href="/fuel/loans" class="{% if request.path=='/fuel/loans' %}active{% endif %}"><span class="sub-dot"></span>Fuel Loans</a>
+      </div>
+    </div>
+
+    <!-- CRM accordion -->
+    <div class="nav-item">
+      <div class="nav-link {% if '/crm' in request.path %}active open{% endif %}"
+           id="nav-crm-toggle" onclick="toggleNav('crm-sub','nav-crm-toggle')">
+        <span><span class="nav-icon">🤝</span>Customer / CRM</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/crm' in request.path %}open{% endif %}" id="crm-sub">
+        <a href="/crm" class="{% if request.path=='/crm' %}active{% endif %}"><span class="sub-dot"></span>Overview</a>
+        <a href="/crm/customers" class="{% if '/crm/customers' in request.path %}active{% endif %}"><span class="sub-dot"></span>Customers</a>
+        <a href="/crm/quotations" class="{% if request.path=='/crm/quotations' %}active{% endif %}"><span class="sub-dot"></span>Quotations</a>
+      </div>
+    </div>
+
+    <!-- Finance -->
+    <div class="nav-item">
+      <a class="nav-link {% if request.path=='/finance' %}active{% endif %}" href="/finance">
+        <span><span class="nav-icon">🏦</span>Finance</span>
+      </a>
+    </div>
+
+    <!-- Accounting -->
+    <div class="nav-item">
+      <a class="nav-link {% if request.path=='/accounting' %}active{% endif %}" href="/accounting">
+        <span><span class="nav-icon">📒</span>Accounting</span>
+      </a>
+    </div>
+
+    <!-- Communications -->
+    <div class="nav-item">
+      <a class="nav-link {% if request.path=='/communications' %}active{% endif %}" href="/communications">
+        <span><span class="nav-icon">📧</span>Communications</span>
+      </a>
+    </div>
+
+    <!-- Construction accordion -->
+    <div class="nav-item">
+      <div class="nav-link {% if '/construction' in request.path or '/site-engineering' in request.path %}active open{% endif %}"
+           id="nav-const-toggle" onclick="toggleNav('const-sub','nav-const-toggle')">
+        <span><span class="nav-icon">🏗️</span>Construction</span>
+        <span class="nav-arrow">›</span>
+      </div>
+      <div class="nav-sub {% if '/construction' in request.path or '/site-engineering' in request.path %}open{% endif %}" id="const-sub">
+        <a href="/construction" class="{% if request.path=='/construction' %}active{% endif %}"><span class="sub-dot"></span>Projects</a>
+        <a href="/site-engineering" class="{% if request.path=='/site-engineering' %}active{% endif %}"><span class="sub-dot"></span>Site Engineering</a>
+      </div>
+    </div>
+
+    <!-- Production -->
+    <div class="nav-item">
+      <a class="nav-link {% if request.path=='/production' %}active{% endif %}" href="/production">
+        <span><span class="nav-icon">🏭</span>AL Production</span>
+      </a>
+    </div>
+
+    <!-- Welding -->
+    <div class="nav-item">
+      <a class="nav-link {% if request.path=='/welding' %}active{% endif %}" href="/welding">
+        <span><span class="nav-icon">🔩</span>Welding</span>
+      </a>
+    </div>
+
+    <div class="nav-item">
+      <a class="nav-link {% if '/admin/users' in request.path %}active{% endif %}" href="/admin/users">
+        <span><span class="nav-icon">👥</span>Users &amp; Roles</span>
+      </a>
+    </div>
+
+    <div class="nav-item">
+      <a class="nav-link {% if '/admin/branches' in request.path %}active{% endif %}" href="/admin/branches">
+        <span><span class="nav-icon">🏢</span>Branches</span>
+      </a>
+    </div>
+
+    <div class="nav-item">
+      <a class="nav-link {% if '/admin/company' in request.path %}active{% endif %}" href="/admin/company">
+        <span><span class="nav-icon">⚙️</span>Company Settings</span>
+      </a>
+    </div>
+
+    <div class="nav-item">
+      <div class="nav-link" onclick="doLogout()" style="cursor:pointer;">
+        <span><span class="nav-icon">🚪</span>Logout</span>
+      </div>
+    </div>
+
+  </nav>
+
+  <div class="sidebar-themes">
+    <div class="sidebar-themes-label">Theme</div>
+    <div class="theme-dots">
+      <div class="theme-dot t-navy"   title="Navy"   onclick="setTheme('navy')"></div>
+      <div class="theme-dot t-blue"   title="Blue"   onclick="setTheme('blue')"></div>
+      <div class="theme-dot t-dark"   title="Dark"   onclick="setTheme('dark')"></div>
+      <div class="theme-dot t-green"  title="Green"  onclick="setTheme('green')"></div>
+      <div class="theme-dot t-purple" title="Purple" onclick="setTheme('purple')"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  localStorage.setItem('hems_theme', t);
+  markDot(t);
+}
+function markDot(t) {
+  document.querySelectorAll('.theme-dot').forEach(function(d){ d.classList.remove('on'); });
+  var el = document.querySelector('.t-' + t);
+  if (el) el.classList.add('on');
+}
+function toggleNav(subId, togId) {
+  var sub = document.getElementById(subId);
+  var tog = document.getElementById(togId);
+  if (!sub) return;
+  var isOpen = sub.classList.contains('open');
+  document.querySelectorAll('.nav-sub').forEach(function(s){ s.classList.remove('open'); });
+  document.querySelectorAll('.nav-link').forEach(function(l){ l.classList.remove('open'); });
+  if (!isOpen) { sub.classList.add('open'); if (tog) tog.classList.add('open'); }
+}
+async function doLogout() {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/login';
+}
+document.addEventListener('DOMContentLoaded', function(){
+  markDot(localStorage.getItem('hems_theme') || 'navy');
+});
+</script>

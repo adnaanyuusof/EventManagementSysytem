@@ -1,0 +1,393 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HEMS — {{ vehicle['asset_code'] }}</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+
+    <div class="topbar">
+      <div>
+        <div class="topbar-breadcrumb"><a href="/fleet">Fleet</a> / {{ vehicle['asset_code'] }}</div>
+        <div class="topbar-title">{{ vehicle['asset_code'] }} — {{ vehicle['type'] }}</div>
+      </div>
+      <div class="topbar-right">
+        {% if can_edit %}
+        <button class="btn btn-secondary btn-sm" onclick="openEditModal()">✏️ Edit Vehicle</button>
+        {% endif %}
+        <a href="/fleet" class="btn btn-secondary btn-sm">← Back</a>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- KPI row -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Odometer</div>
+          <div class="kpi-value">{{ "%.0f"|format(vehicle['odometer_km']) }}</div>
+          <div><span class="kpi-badge up">km</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Revenue Generated</div>
+          <div class="kpi-value">${{ "%.2f"|format(profit['revenue']) }}</div>
+          <div><span class="kpi-badge up">↑ All activities</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Costs</div>
+          <div class="kpi-value">${{ "%.2f"|format(profit['total_cost']) }}</div>
+          <div><span class="kpi-badge down">Maint + Expenses</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Net Profitability</div>
+          <div class="kpi-value {% if profit['net'] >= 0 %}profit-positive{% else %}profit-negative{% endif %}">
+            ${{ "%.2f"|format(profit['net']) }}
+          </div>
+          <div>
+            {% if profit['net'] >= 0 %}
+              <span class="kpi-badge up">↑ Profitable</span>
+            {% else %}
+              <span class="kpi-badge down">↓ Loss</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Vehicle Details card -->
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <div class="card-title">Vehicle Information</div>
+          <span class="badge {% if vehicle['status']=='active' %}badge-success{% elif vehicle['status']=='in_maintenance' %}badge-warn{% else %}text-muted{% endif %}">
+            {{ vehicle['status'].replace('_',' ').title() }}
+          </span>
+        </div>
+        <div class="grid-2">
+          <div><div class="form-label">Plate Number</div><div>{{ vehicle['plate_number'] or '—' }}</div></div>
+          <div><div class="form-label">Make / Model / Year</div><div>{{ vehicle['make'] or '—' }} {{ vehicle['model'] or '' }} {{ vehicle['year'] or '' }}</div></div>
+          <div><div class="form-label">Assigned Driver</div><div>{{ vehicle['driver_name'] or '—' }}</div></div>
+          <div><div class="form-label">Purchase Cost</div><div>{{ '$' + "%.2f"|format(vehicle['purchase_cost']) if vehicle['purchase_cost'] else '—' }}</div></div>
+          <div><div class="form-label">Purchase Date</div><div>{{ vehicle['purchase_date'] or '—' }}</div></div>
+          <div><div class="form-label">Asset Code</div><div>{{ vehicle['asset_code'] }}</div></div>
+        </div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <div class="card-title">Activity Log ({{ activities|length }})</div>
+          {% if can_edit %}<button class="btn btn-primary btn-sm" onclick="toggle('form-activity')">+ Log Activity</button>{% endif %}
+        </div>
+
+        {% if can_edit %}
+        <div id="form-activity" style="display:none; background:var(--input-bg); border-radius:10px; padding:16px; margin-bottom:16px;">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">Date</label><input class="form-control" id="a_date" type="date"></div>
+            <div class="form-group"><label class="form-label">Type</label>
+              <select class="form-control" id="a_type"><option>trip</option><option>site_work</option><option>idle</option><option>standby</option></select></div>
+            <div class="form-group"><label class="form-label">Driver</label>
+              <select class="form-control" id="a_driver"><option value="">— none —</option>{% for d in drivers %}<option value="{{ d['id'] }}">{{ d['full_name'] }}</option>{% endfor %}</select></div>
+            <div class="form-group"><label class="form-label">Revenue Generated ($)</label><input class="form-control" id="a_revenue" type="number" step="0.01" value="0"></div>
+            <div class="form-group"><label class="form-label">Start Odometer (km)</label><input class="form-control" id="a_start" type="number" step="0.1"></div>
+            <div class="form-group"><label class="form-label">End Odometer (km)</label><input class="form-control" id="a_end" type="number" step="0.1"></div>
+            <div class="form-group"><label class="form-label">Hours Used</label><input class="form-control" id="a_hours" type="number" step="0.1"></div>
+            <div class="form-group"><label class="form-label">Description</label><input class="form-control" id="a_desc"></div>
+          </div>
+          <div class="error-msg" id="err-a"></div>
+          <button class="btn btn-primary" onclick="logActivity()">Save Activity</button>
+        </div>
+        {% endif %}
+
+        <table>
+          <thead><tr><th>Date</th><th>Type</th><th>Driver</th><th>Distance (km)</th><th>Hours</th><th>Revenue</th><th>Notes</th></tr></thead>
+          <tbody>
+          {% for a in activities %}
+          <tr>
+            <td>{{ a['activity_date'] }}</td><td>{{ a['activity_type'] }}</td>
+            <td>{{ a['driver_name'] or '—' }}</td>
+            <td>{{ "%.1f"|format(a['distance_km']) if a['distance_km'] else '—' }}</td>
+            <td>{{ a['hours_used'] or '—' }}</td>
+            <td>${{ "%.2f"|format(a['revenue_generated']) }}</td>
+            <td>{{ a['description'] or '' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-muted text-sm">No activities logged yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Maintenance -->
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <div class="card-title">Maintenance ({{ maintenance|length }})</div>
+          {% if can_edit %}<button class="btn btn-primary btn-sm" onclick="toggle('form-maint')">+ Log Maintenance</button>{% endif %}
+        </div>
+
+        {% if can_edit %}
+        <div id="form-maint" style="display:none; background:var(--input-bg); border-radius:10px; padding:16px; margin-bottom:16px;">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">Date</label><input class="form-control" id="m_date" type="date"></div>
+            <div class="form-group"><label class="form-label">Type</label>
+              <select class="form-control" id="m_type"><option>scheduled</option><option>repair</option><option>inspection</option></select></div>
+            <div class="form-group"><label class="form-label">Description</label><input class="form-control" id="m_desc"></div>
+            <div class="form-group"><label class="form-label">Cost ($)</label><input class="form-control" id="m_cost" type="number" step="0.01" value="0"></div>
+            <div class="form-group"><label class="form-label">Vendor</label><input class="form-control" id="m_vendor"></div>
+            <div class="form-group"><label class="form-label">Next Due Date</label><input class="form-control" id="m_next" type="date"></div>
+          </div>
+          <div class="error-msg" id="err-m"></div>
+          <button class="btn btn-primary" onclick="logMaintenance()">Save</button>
+        </div>
+        {% endif %}
+
+        <table>
+          <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Cost</th><th>Vendor</th><th>Next Due</th></tr></thead>
+          <tbody>
+          {% for m in maintenance %}
+          <tr>
+            <td>{{ m['service_date'] }}</td><td>{{ m['maintenance_type'] }}</td>
+            <td>{{ m['description'] }}</td><td>${{ "%.2f"|format(m['cost']) }}</td>
+            <td>{{ m['vendor'] or '—' }}</td><td>{{ m['next_due_date'] or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-muted text-sm">No maintenance records yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Expenses -->
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <div class="card-title">Expenses ({{ expenses|length }})</div>
+          {% if can_edit %}<button class="btn btn-primary btn-sm" onclick="toggle('form-exp')">+ Log Expense</button>{% endif %}
+        </div>
+
+        {% if can_edit %}
+        <div id="form-exp" style="display:none; background:var(--input-bg); border-radius:10px; padding:16px; margin-bottom:16px;">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">Date</label><input class="form-control" id="e_date" type="date"></div>
+            <div class="form-group"><label class="form-label">Type</label>
+              <select class="form-control" id="e_type"><option>fuel</option><option>insurance</option><option>registration</option><option>fine</option><option>tire</option><option>other</option></select></div>
+            <div class="form-group"><label class="form-label">Amount ($)</label><input class="form-control" id="e_amount" type="number" step="0.01"></div>
+            <div class="form-group"><label class="form-label">Notes</label><input class="form-control" id="e_notes"></div>
+          </div>
+          <div class="error-msg" id="err-e"></div>
+          <button class="btn btn-primary" onclick="logExpense()">Save</button>
+        </div>
+        {% endif %}
+
+        <table>
+          <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Notes</th></tr></thead>
+          <tbody>
+          {% for e in expenses %}
+          <tr><td>{{ e['expense_date'] }}</td><td>{{ e['expense_type'] }}</td><td>${{ "%.2f"|format(e['amount']) }}</td><td>{{ e['notes'] or '' }}</td></tr>
+          {% else %}
+          <tr><td colspan="4" class="text-muted text-sm">No expenses logged yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Driver Evaluations -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Driver Evaluations ({{ evaluations|length }})</div>
+          {% if can_edit %}<button class="btn btn-primary btn-sm" onclick="toggle('form-eval')">+ Log Evaluation</button>{% endif %}
+        </div>
+
+        {% if can_edit %}
+        <div id="form-eval" style="display:none; background:var(--input-bg); border-radius:10px; padding:16px; margin-bottom:16px;">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">Date</label><input class="form-control" id="ev_date" type="date"></div>
+            <div class="form-group"><label class="form-label">Driver</label>
+              <select class="form-control" id="ev_driver">{% for d in drivers %}<option value="{{ d['id'] }}">{{ d['full_name'] }}</option>{% endfor %}</select></div>
+            <div class="form-group"><label class="form-label">Safety Score (1–10)</label><input class="form-control" id="ev_safety" type="number" min="1" max="10"></div>
+            <div class="form-group"><label class="form-label">Punctuality Score (1–10)</label><input class="form-control" id="ev_punct" type="number" min="1" max="10"></div>
+            <div class="form-group"><label class="form-label">Vehicle Care Score (1–10)</label><input class="form-control" id="ev_care" type="number" min="1" max="10"></div>
+            <div class="form-group"><label class="form-label">Notes</label><input class="form-control" id="ev_notes"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+            <input type="checkbox" id="ev_incident">
+            <label for="ev_incident" style="font-size:13px;cursor:pointer;">Incident Reported</label>
+          </div>
+          <div class="error-msg" id="err-ev"></div>
+          <button class="btn btn-primary" onclick="logEvaluation()">Save</button>
+        </div>
+        {% endif %}
+
+        <table>
+          <thead><tr><th>Date</th><th>Driver</th><th>Safety</th><th>Punctuality</th><th>Vehicle Care</th><th>Avg</th><th>Incident</th></tr></thead>
+          <tbody>
+          {% for ev in evaluations %}
+          {% set avg = ((ev['safety_score'] or 0) + (ev['punctuality_score'] or 0) + (ev['vehicle_care_score'] or 0)) / 3 %}
+          <tr>
+            <td>{{ ev['evaluation_date'] }}</td>
+            <td>{{ ev['driver_name'] or '—' }}</td>
+            <td>{{ ev['safety_score'] or '—' }}</td>
+            <td>{{ ev['punctuality_score'] or '—' }}</td>
+            <td>{{ ev['vehicle_care_score'] or '—' }}</td>
+            <td><strong>{{ "%.1f"|format(avg) }}</strong></td>
+            <td>{% if ev['incident_reported'] %}Yes{% else %}No{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-muted text-sm">No evaluations yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div>
+
+<!-- Edit Vehicle Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Vehicle — {{ vehicle['asset_code'] }}</div>
+    <div class="grid-2">
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select class="form-control" id="edit_status">
+          <option value="active" {{ 'selected' if vehicle['status']=='active' }}>Active</option>
+          <option value="in_maintenance" {{ 'selected' if vehicle['status']=='in_maintenance' }}>In Maintenance</option>
+          <option value="retired" {{ 'selected' if vehicle['status']=='retired' }}>Retired</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Plate Number</label>
+        <input class="form-control" id="edit_plate" value="{{ vehicle['plate_number'] or '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Make</label>
+        <input class="form-control" id="edit_make" value="{{ vehicle['make'] or '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Model</label>
+        <input class="form-control" id="edit_model" value="{{ vehicle['model'] or '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Year</label>
+        <input class="form-control" id="edit_year" type="number" value="{{ vehicle['year'] or '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Odometer (km)</label>
+        <input class="form-control" id="edit_odometer" type="number" step="0.1" value="{{ vehicle['odometer_km'] or 0 }}">
+      </div>
+      <div class="form-group" style="grid-column:1/-1;">
+        <label class="form-label">Assigned Driver</label>
+        <select class="form-control" id="edit_driver">
+          <option value="">— unassigned —</option>
+          {% for d in drivers %}
+          <option value="{{ d['id'] }}" {{ 'selected' if vehicle['assigned_driver_id']==d['id'] }}>{{ d['full_name'] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="error-msg" id="err-edit"></div>
+    <div style="display:flex;gap:10px;margin-top:8px;">
+      <button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+      <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const VEHICLE_ID = {{ vehicle['id'] }};
+
+function toggle(id) {
+  const el = document.getElementById(id);
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function openEditModal()  { document.getElementById('editModal').classList.add('open'); }
+function closeEditModal() { document.getElementById('editModal').classList.remove('open'); }
+// Close on overlay click
+document.getElementById('editModal').addEventListener('click', function(e) {
+  if (e.target === this) closeEditModal();
+});
+
+async function post(path, payload, errId) {
+  const res = await fetch(path, {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const e = document.getElementById(errId);
+    if (e) { e.textContent = data.error || 'Failed'; }
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
+async function saveEdit() {
+  const payload = {
+    status:              document.getElementById('edit_status').value,
+    plate_number:        document.getElementById('edit_plate').value,
+    make:                document.getElementById('edit_make').value,
+    model:               document.getElementById('edit_model').value,
+    year:                parseInt(document.getElementById('edit_year').value) || null,
+    odometer_km:         parseFloat(document.getElementById('edit_odometer').value) || 0,
+    assigned_driver_id:  document.getElementById('edit_driver').value ? parseInt(document.getElementById('edit_driver').value) : null,
+  };
+  const res = await fetch(`/api/fleet/vehicles/${VEHICLE_ID}`, {
+    method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById('err-edit').textContent = data.error || 'Save failed';
+    return;
+  }
+  window.location.reload();
+}
+
+function logActivity() {
+  post(`/api/fleet/vehicles/${VEHICLE_ID}/activities`, {
+    activity_date:      document.getElementById('a_date').value,
+    activity_type:      document.getElementById('a_type').value,
+    driver_id:          document.getElementById('a_driver').value || null,
+    start_odometer:     parseFloat(document.getElementById('a_start').value) || null,
+    end_odometer:       parseFloat(document.getElementById('a_end').value) || null,
+    hours_used:         parseFloat(document.getElementById('a_hours').value) || null,
+    revenue_generated:  parseFloat(document.getElementById('a_revenue').value) || 0,
+    description:        document.getElementById('a_desc').value,
+  }, 'err-a');
+}
+function logMaintenance() {
+  post(`/api/fleet/vehicles/${VEHICLE_ID}/maintenance`, {
+    service_date:      document.getElementById('m_date').value,
+    maintenance_type:  document.getElementById('m_type').value,
+    description:       document.getElementById('m_desc').value,
+    cost:              parseFloat(document.getElementById('m_cost').value) || 0,
+    vendor:            document.getElementById('m_vendor').value,
+    next_due_date:     document.getElementById('m_next').value || null,
+  }, 'err-m');
+}
+function logExpense() {
+  post(`/api/fleet/vehicles/${VEHICLE_ID}/expenses`, {
+    expense_date:  document.getElementById('e_date').value,
+    expense_type:  document.getElementById('e_type').value,
+    amount:        parseFloat(document.getElementById('e_amount').value),
+    notes:         document.getElementById('e_notes').value,
+  }, 'err-e');
+}
+function logEvaluation() {
+  post(`/api/fleet/vehicles/${VEHICLE_ID}/evaluations`, {
+    evaluation_date:     document.getElementById('ev_date').value,
+    driver_id:           parseInt(document.getElementById('ev_driver').value),
+    safety_score:        parseInt(document.getElementById('ev_safety').value) || null,
+    punctuality_score:   parseInt(document.getElementById('ev_punct').value) || null,
+    vehicle_care_score:  parseInt(document.getElementById('ev_care').value) || null,
+    incident_reported:   document.getElementById('ev_incident').checked,
+    notes:               document.getElementById('ev_notes').value,
+  }, 'err-ev');
+}
+</script>
+</body>
+</html>

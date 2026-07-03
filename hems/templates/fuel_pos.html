@@ -1,0 +1,172 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Fuel POS</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css">
+<style>
+.pos-tabs{display:flex;gap:0;margin-bottom:16px;border-bottom:2px solid var(--border);}
+.pos-tab{padding:10px 20px;cursor:pointer;font-weight:600;font-size:14px;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;transition:all .15s;}
+.pos-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tab-panel{display:none;}.tab-panel.active{display:block;}
+.prod-card{background:var(--card);border:1.5px solid var(--border);border-radius:8px;padding:12px;cursor:pointer;transition:border-color .15s;text-align:center;}
+.prod-card:hover{border-color:var(--accent);}
+.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;}
+</style>
+</head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Fuel POS</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    <div class="pos-tabs">
+      <div class="pos-tab active" onclick="switchTab('fuel')">⛽ Fuel Sale</div>
+      <div class="pos-tab" onclick="switchTab('shop')">🛒 Shop Items</div>
+    </div>
+
+    <!-- ── FUEL SALE TAB ── -->
+    <div id="tab-fuel" class="tab-panel active">
+      <div style="display:grid;grid-template-columns:1fr 300px;gap:20px;max-width:860px;">
+        <div class="card">
+          <h3>New Fuel Sale</h3>
+          <div class="err-msg" id="err-f"></div>
+          <div class="grid-2">
+            <div class="form-row"><label class="form-label">Pump</label>
+              <select class="form-control" id="f_pump" onchange="updateFuelType()">
+                {% for p in pumps %}<option value="{{ p['id'] }}" data-type="{{ p['fuel_type'] }}">{{ p['pump_number'] }} ({{ p['fuel_type'].title() }})</option>{% endfor %}
+              </select></div>
+            <div class="form-row"><label class="form-label">Fuel Type</label><input class="form-control" id="f_type" readonly></div>
+            <div class="form-row"><label class="form-label">Price/Litre ($)</label><input class="form-control" id="f_price" type="number" step="0.001" oninput="calcFuelTotal()"></div>
+            <div class="form-row"><label class="form-label">Litres</label><input class="form-control" id="f_litres" type="number" step="0.001" oninput="calcFuelTotal()"></div>
+            <div class="form-row"><label class="form-label">Customer (optional)</label>
+              <select class="form-control" id="f_cust"><option value="">Walk-in</option>
+                {% for c in customers %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+              </select></div>
+            <div class="form-row"><label class="form-label">Payment</label>
+              <select class="form-control" id="f_pay"><option value="cash">Cash</option><option value="zaad">Zaad</option><option value="edahab">Edahab</option><option value="credit">Credit</option></select></div>
+            <div class="form-row"><label class="form-label">Date</label><input class="form-control" id="f_date" type="date"></div>
+          </div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:15px;" onclick="fuelSale()">Record Fuel Sale</button>
+        </div>
+        <div class="card" style="text-align:center;">
+          <h3>Total</h3>
+          <div id="f-total" style="font-size:46px;font-weight:800;color:var(--accent);margin:24px 0;">$0.00</div>
+          <div id="f-litres" style="color:var(--muted);font-size:16px;">0.000 L</div>
+          <div id="f-type" style="color:var(--muted);font-size:14px;margin-top:8px;"></div>
+          <div id="f-result" style="margin-top:16px;font-size:13px;color:var(--success);font-weight:600;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SHOP ITEMS TAB ── -->
+    <div id="tab-shop" class="tab-panel">
+      <div style="display:grid;grid-template-columns:1fr 300px;gap:16px;">
+        <div>
+          <input class="form-control" id="shop-search" placeholder="Search shop items..." oninput="filterShop(this.value)" style="margin-bottom:12px;">
+          <div class="prod-grid" id="shop-grid">
+            <div style="color:var(--muted);font-size:13px;">Loading items...</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Cart</h3>
+          <div id="shop-cart-items" style="min-height:100px;margin-bottom:12px;"></div>
+          <div style="font-size:15px;font-weight:700;border-top:1px solid var(--border);padding-top:8px;margin-bottom:12px;">
+            Total: <span id="shop-total">$0.00</span></div>
+          <div class="form-row"><label class="form-label">Customer</label>
+            <select class="form-control" id="shop-cust"><option value="">Walk-in</option>
+              {% for c in customers %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">Payment</label>
+            <select class="form-control" id="shop-pay"><option value="cash">Cash</option><option value="credit">Credit</option></select></div>
+          <div class="err-msg" id="err-shop"></div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="shopSale()">Complete Sale</button>
+          <button class="btn btn-secondary" style="width:100%;justify-content:center;margin-top:8px;" onclick="shopCart=[];renderShopCart()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div></div>
+<script>
+var PRICES = {{ prices|tojson }};
+var shopCart = {};
+var shopProducts = {};
+
+document.addEventListener('DOMContentLoaded', function(){
+  updateFuelType();
+  document.getElementById('f_date').valueAsDate = new Date();
+  loadShopItems();
+});
+
+function switchTab(tab){
+  document.querySelectorAll('.pos-tab').forEach(function(t,i){t.classList.toggle('active', (i===0&&tab==='fuel')||(i===1&&tab==='shop'));});
+  document.getElementById('tab-fuel').classList.toggle('active', tab==='fuel');
+  document.getElementById('tab-shop').classList.toggle('active', tab==='shop');
+}
+
+// ── Fuel ──
+function updateFuelType(){
+  var sel=document.getElementById('f_pump');
+  var ftype=sel.options[sel.selectedIndex].dataset.type||'diesel';
+  document.getElementById('f_type').value=ftype;
+  document.getElementById('f_price').value=(PRICES[ftype]||0).toFixed(3);
+  document.getElementById('f-type').textContent=ftype.charAt(0).toUpperCase()+ftype.slice(1);
+  calcFuelTotal();
+}
+function calcFuelTotal(){
+  var price=parseFloat(document.getElementById('f_price').value)||0;
+  var litres=parseFloat(document.getElementById('f_litres').value)||0;
+  document.getElementById('f-total').textContent='$'+(price*litres).toFixed(2);
+  document.getElementById('f-litres').textContent=litres.toFixed(3)+' L';
+}
+async function fuelSale(){
+  var payload={pump_id:parseInt(document.getElementById('f_pump').value),fuel_type:document.getElementById('f_type').value,price_per_litre:parseFloat(document.getElementById('f_price').value)||0,litres:parseFloat(document.getElementById('f_litres').value)||0,payment_type:document.getElementById('f_pay').value,customer_id:document.getElementById('f_cust').value||null,sale_date:document.getElementById('f_date').value};
+  if(!payload.litres||payload.litres<=0){document.getElementById('err-f').textContent='Enter litres';return;}
+  var res=await fetch('/api/fuel/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-f').textContent=data.error||'Failed';return;}
+  document.getElementById('f-result').textContent='✓ '+data.ref_number+' — $'+data.total.toFixed(2);
+  document.getElementById('f_litres').value=''; calcFuelTotal(); document.getElementById('err-f').textContent='';
+}
+
+// ── Shop ──
+async function loadShopItems(){
+  var res=await fetch('/api/fuel/shop-items');
+  var items=await res.json();
+  var grid=document.getElementById('shop-grid');
+  if(!items.length){grid.innerHTML='<div style="color:var(--muted);font-size:13px;">No shop items configured. Mark items as "available in fuel shop" in Spare Parts Inventory.</div>';return;}
+  items.forEach(function(p){shopProducts[p.id]=p;});
+  renderShopGrid(items);
+}
+function renderShopGrid(items){
+  document.getElementById('shop-grid').innerHTML=items.map(function(p){
+    return '<div class="prod-card" onclick="addShopItem('+p.id+')"><div style="font-size:12px;font-weight:600;">'+p.name+'</div><div style="font-size:15px;font-weight:700;color:var(--accent);">$'+p.sell_price.toFixed(2)+'</div><div style="font-size:11px;color:var(--muted);">Stock: '+p.stock_qty+' '+p.unit+'</div></div>';
+  }).join('');
+}
+function filterShop(q){
+  var items=Object.values(shopProducts).filter(function(p){return !q||p.name.toLowerCase().includes(q.toLowerCase());});
+  renderShopGrid(items);
+}
+function addShopItem(id){
+  if(!shopCart[id])shopCart[id]={...shopProducts[id],qty:0};
+  if(shopCart[id].qty>=shopCart[id].stock_qty){alert('Max stock: '+shopCart[id].stock_qty);return;}
+  shopCart[id].qty++;
+  renderShopCart();
+}
+function renderShopCart(){
+  var items=Object.values(shopCart).filter(function(i){return i.qty>0;});
+  var el=document.getElementById('shop-cart-items');
+  if(!items.length){el.innerHTML='<div style="color:var(--muted);font-size:13px;text-align:center;padding:20px 0;">Cart empty</div>';document.getElementById('shop-total').textContent='$0.00';return;}
+  var total=0;
+  el.innerHTML=items.map(function(i){total+=i.sell_price*i.qty;return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;"><span>'+i.name+'×'+i.qty+'</span><span style="font-weight:700;">$'+(i.sell_price*i.qty).toFixed(2)+'</span></div>';}).join('');
+  document.getElementById('shop-total').textContent='$'+total.toFixed(2);
+}
+async function shopSale(){
+  var items=Object.values(shopCart).filter(function(i){return i.qty>0;});
+  if(!items.length){document.getElementById('err-shop').textContent='Add items first';return;}
+  var payload={payment_type:document.getElementById('shop-pay').value,customer_id:document.getElementById('shop-cust').value||null,items:items.map(function(i){return{product_id:i.id,qty:i.qty,unit_price:i.sell_price};})};
+  var res=await fetch('/api/fuel/shop-sale',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-shop').textContent=data.error||'Failed';return;}
+  alert('Shop sale: '+data.ref_number+' — $'+data.total.toFixed(2));
+  shopCart={};renderShopCart();document.getElementById('err-shop').textContent='';loadShopItems();
+}
+</script></body></html>

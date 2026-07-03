@@ -1,0 +1,183 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — {{ proj['name'] }}</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar">
+    <div><div style="font-size:12px;color:var(--muted);"><a href="/construction">Construction</a> / {{ proj['project_code'] }}</div>
+      <h1 style="margin-top:2px;">{{ proj['name'] }}</h1></div>
+    <div class="topbar-right">
+      <a href="/construction/{{ proj['id'] }}/loans" class="btn btn-secondary btn-sm">💰 Loans</a>
+      {% if can_edit %}<button class="btn btn-secondary btn-sm" onclick="document.getElementById('editModal').classList.add('open')">✏️ Edit</button>{% endif %}
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card"><div class="stat-num">${{ "%.0f"|format(proj['contract_value']) }}</div><div class="stat-lbl">Contract Value</div></div>
+      <div class="stat-card"><div class="stat-num">${{ "%.0f"|format(proj['budget']) }}</div><div class="stat-lbl">Budget</div></div>
+      <div class="stat-card"><div class="stat-num">${{ "%.0f"|format(boq_total) }}</div><div class="stat-lbl">BOQ Total</div></div>
+      <div class="stat-card colored" style="background:{{ '#90ee90' if proj['progress_pct']>=75 else ('#f5b114' if proj['progress_pct']>=40 else '#f25b0a') }};">
+        <div class="stat-num" style="{{ 'color:#1a3a0a;' if proj['progress_pct']>=75 else '' }}">{{ "%.0f"|format(proj['progress_pct']) }}%</div>
+        <div class="stat-lbl" style="{{ 'color:rgba(0,0,0,0.65);' if proj['progress_pct']>=75 else '' }}">Progress</div>
+      </div>
+    </div>
+
+    <!-- Project info -->
+    <div class="card">
+      <h3>Project Details</h3>
+      <div class="grid-2">
+        <div><div class="form-label">Client</div><div>{{ proj['client'] or '—' }}</div></div>
+        <div><div class="form-label">Location</div><div>{{ proj['location'] or '—' }}</div></div>
+        <div><div class="form-label">Start</div><div>{{ proj['start_date'] or '—' }}</div></div>
+        <div><div class="form-label">End</div><div>{{ proj['end_date'] or '—' }}</div></div>
+        <div><div class="form-label">Project Manager</div><div>{{ proj['pm_name'] or '—' }}</div></div>
+        <div><div class="form-label">Status</div><div>{{ proj['status'].replace('_',' ').title() }}</div></div>
+      </div>
+      <div style="margin-top:12px;background:var(--border);border-radius:6px;height:12px;overflow:hidden;">
+        <div style="background:var(--accent);height:100%;width:{{ proj['progress_pct'] }}%;transition:width .3s;"></div>
+      </div>
+    </div>
+
+    <!-- BOQ -->
+    <div class="card">
+      <h3>Bill of Quantities</h3>
+      <table><thead><tr><th>#</th><th>Description</th><th>Category</th><th>Unit</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>
+      {% for b in boq %}<tr>
+        <td>{{ b['item_no'] }}</td><td>{{ b['description'] }}</td><td>{{ b['category'] or '—' }}</td>
+        <td>{{ b['unit'] }}</td><td>{{ b['quantity'] }}</td><td>${{ "%.2f"|format(b['unit_rate']) }}</td>
+        <td style="font-weight:700;">${{ "%.2f"|format(b['total_amount'] or 0) }}</td>
+      </tr>{% else %}<tr><td colspan="7" style="color:var(--muted);">No BOQ items.</td></tr>{% endfor %}
+      {% if boq %}<tr style="border-top:2px solid var(--border);font-weight:700;"><td colspan="6">BOQ Total</td><td>${{ "%.2f"|format(boq_total) }}</td></tr>{% endif %}
+      </tbody></table>
+    </div>
+
+    <!-- Site Activities -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Site Activities</h3>
+        {% if can_create %}<button class="btn btn-primary btn-sm" onclick="document.getElementById('actPanel').style.display=document.getElementById('actPanel').style.display==='none'?'block':'none'">+ Log Activity</button>{% endif %}
+      </div>
+      {% if can_create %}
+      <div id="actPanel" style="display:none;background:var(--input-bg);padding:14px;border-radius:8px;margin-bottom:14px;">
+        <div class="err-msg" id="err-act"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Date</label><input class="form-control" id="act_date" type="date"></div>
+          <div class="form-row"><label class="form-label">Type</label>
+            <select class="form-control" id="act_type"><option value="excavation">Excavation</option><option value="concrete">Concrete</option><option value="masonry">Masonry</option><option value="finishing">Finishing</option><option value="electrical">Electrical</option><option value="plumbing">Plumbing</option><option value="inspection">Inspection</option><option value="other">Other</option></select></div>
+          <div class="form-row"><label class="form-label">Description</label><input class="form-control" id="act_desc"></div>
+          <div class="form-row"><label class="form-label">Workers</label><input class="form-control" id="act_workers" type="number" value="0"></div>
+          <div class="form-row"><label class="form-label">Progress % (overall)</label><input class="form-control" id="act_prog" type="number" min="0" max="100" placeholder="e.g. 40"></div>
+          <div class="form-row"><label class="form-label">Weather</label><input class="form-control" id="act_weather" placeholder="Sunny, Cloudy, Rain"></div>
+          <div class="form-row"><label class="form-label">Issues / Notes</label><input class="form-control" id="act_issues"></div>
+        </div>
+        <button class="btn btn-primary" onclick="logActivity()">Log Activity</button>
+      </div>{% endif %}
+      <table><thead><tr><th>Date</th><th>Type</th><th>Workers</th><th>Progress</th><th>Weather</th><th>Description</th></tr></thead><tbody>
+      {% for a in activities %}<tr>
+        <td>{{ a['activity_date'] }}</td><td>{{ a['activity_type'].title() }}</td>
+        <td>{{ a['workers_count'] }}</td>
+        <td>{{ (("%.0f"|format(a['progress_update']))+'%') if a['progress_update'] is not none else '—' }}</td>
+        <td>{{ a['weather'] or '—' }}</td><td>{{ a['description'] }}</td>
+      </tr>{% else %}<tr><td colspan="6" style="color:var(--muted);">No activities logged.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <!-- Material Requests -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Material Requests</h3>
+        {% if can_create %}<button class="btn btn-primary btn-sm" onclick="document.getElementById('mrPanel').style.display=document.getElementById('mrPanel').style.display==='none'?'block':'none'">+ Request</button>{% endif %}
+      </div>
+      {% if can_create %}
+      <div id="mrPanel" style="display:none;background:var(--input-bg);padding:14px;border-radius:8px;margin-bottom:14px;">
+        <div class="err-msg" id="err-mr"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Required By</label><input class="form-control" id="mr_req" type="date"></div>
+          <div class="form-row"><label class="form-label">Notes</label><input class="form-control" id="mr_notes"></div>
+        </div>
+        <h3 style="margin-bottom:8px;">Items</h3>
+        <div id="mr-items">
+          <div class="mr-item grid-2" style="background:var(--card);padding:8px;border-radius:6px;margin-bottom:6px;">
+            <div class="form-row"><label class="form-label">Material</label><input class="form-control mr-desc" placeholder="e.g. Cement 50kg bags"></div>
+            <div class="form-row"><label class="form-label">Qty</label><input class="form-control mr-qty" type="number" value="1"></div>
+            <div class="form-row"><label class="form-label">Unit</label><input class="form-control mr-unit" value="bags"></div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="addMRItem()">+ Item</button>
+        <button class="btn btn-primary" style="margin-left:8px;" onclick="submitMR()">Submit Request</button>
+      </div>{% endif %}
+      <table><thead><tr><th>Ref</th><th>Date</th><th>Required By</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+      {% for r in mat_requests %}<tr>
+        <td style="font-family:monospace;font-size:12px;">{{ r['ref_number'] }}</td>
+        <td>{{ r['request_date'] }}</td><td>{{ r['required_date'] or '—' }}</td>
+        <td>{{ r['status'].title() }}</td><td>{{ r['notes'] or '—' }}</td>
+      </tr>{% else %}<tr><td colspan="5" style="color:var(--muted);">No material requests.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <!-- Contractors -->
+    <div class="card">
+      <h3>Assigned Contractors</h3>
+      <table><thead><tr><th>Contractor</th><th>Scope</th><th>Amount</th><th>Start</th><th>Status</th></tr></thead><tbody>
+      {% for c in contractors %}<tr>
+        <td>{{ c['contractor_name'] }}</td><td>{{ c['scope'] or '—' }}</td>
+        <td>{{ ('$'+("%.0f"|format(c['contract_amount']))) if c['contract_amount'] else '—' }}</td>
+        <td>{{ c['start_date'] or '—' }}</td><td>{{ c['status'].title() }}</td>
+      </tr>{% else %}<tr><td colspan="5" style="color:var(--muted);">No contractors assigned.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+
+<!-- Edit Project Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Project — {{ proj['project_code'] }}</div>
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Status</label>
+        <select class="form-control" id="ed_status">
+          {% for s in ['planning','active','on_hold','completed','cancelled'] %}
+          <option value="{{ s }}" {{ 'selected' if proj['status']==s }}>{{ s.replace('_',' ').title() }}</option>{% endfor %}
+        </select></div>
+      <div class="form-row"><label class="form-label">Progress %</label><input class="form-control" id="ed_prog" type="number" min="0" max="100" value="{{ "%.0f"|format(proj['progress_pct']) }}"></div>
+      <div class="form-row"><label class="form-label">Client</label><input class="form-control" id="ed_client" value="{{ proj['client'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">End Date</label><input class="form-control" id="ed_end" type="date" value="{{ proj['end_date'] or '' }}"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('editModal').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var PROJ_ID = {{ proj['id'] }};
+document.getElementById('editModal').addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});
+document.addEventListener('DOMContentLoaded',function(){var d=document.getElementById('act_date');if(d)d.valueAsDate=new Date();});
+async function logActivity(){
+  var payload={project_id:PROJ_ID,activity_date:document.getElementById('act_date').value,activity_type:document.getElementById('act_type').value,description:document.getElementById('act_desc').value||'-',workers_count:parseInt(document.getElementById('act_workers').value)||0,progress_update:document.getElementById('act_prog').value?parseFloat(document.getElementById('act_prog').value):null,weather:document.getElementById('act_weather').value,issues:document.getElementById('act_issues').value};
+  var res=await fetch('/api/construction/activities',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-act').textContent=(await res.json()).error||'Failed';
+}
+function addMRItem(){
+  var wrap=document.getElementById('mr-items');
+  var tpl=wrap.querySelector('.mr-item').cloneNode(true);
+  tpl.querySelectorAll('input').forEach(function(i){i.value=i.classList.contains('mr-qty')?'1':(i.classList.contains('mr-unit')?'bags':'');});
+  wrap.appendChild(tpl);
+}
+async function submitMR(){
+  var items=[];
+  document.querySelectorAll('.mr-item').forEach(function(i){
+    var desc=i.querySelector('.mr-desc').value;var qty=parseFloat(i.querySelector('.mr-qty').value)||0;
+    if(desc&&qty) items.push({description:desc,qty,unit:i.querySelector('.mr-unit').value||'pcs'});
+  });
+  if(!items.length){document.getElementById('err-mr').textContent='Add at least one item';return;}
+  var payload={project_id:PROJ_ID,required_date:document.getElementById('mr_req').value||null,notes:document.getElementById('mr_notes').value,items};
+  var res=await fetch('/api/construction/material-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-mr').textContent=(await res.json()).error||'Failed';
+}
+async function saveEdit(){
+  var payload={status:document.getElementById('ed_status').value,progress_pct:parseFloat(document.getElementById('ed_prog').value)||0,client:document.getElementById('ed_client').value,end_date:document.getElementById('ed_end').value||null};
+  var res=await fetch('/api/construction/projects/'+PROJ_ID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else alert((await res.json()).error||'Failed');
+}
+</script></body></html>

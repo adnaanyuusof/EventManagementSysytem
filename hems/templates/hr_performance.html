@@ -1,0 +1,74 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Performance</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Performance Reviews</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Review</h3>
+      <div class="err-msg" id="err-rv"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Employee *</label>
+          <select class="form-control" id="rv_emp">
+            <option value="">— select —</option>
+            {% for e in employees %}<option value="{{ e['id'] }}">{{ e['full_name'] }} ({{ e['employee_number'] }})</option>{% endfor %}
+          </select></div>
+        <div class="form-row"><label class="form-label">Review Period *</label><input class="form-control" id="rv_period" placeholder="e.g. Q2 2026"></div>
+        <div class="form-row"><label class="form-label">Work Quality (1–10)</label><input class="form-control" id="rv_quality" type="number" min="1" max="10"></div>
+        <div class="form-row"><label class="form-label">Productivity (1–10)</label><input class="form-control" id="rv_prod" type="number" min="1" max="10"></div>
+        <div class="form-row"><label class="form-label">Teamwork (1–10)</label><input class="form-control" id="rv_team" type="number" min="1" max="10"></div>
+        <div class="form-row"><label class="form-label">Punctuality (1–10)</label><input class="form-control" id="rv_punct" type="number" min="1" max="10"></div>
+        <div class="form-row"><label class="form-label">Initiative (1–10)</label><input class="form-control" id="rv_init" type="number" min="1" max="10"></div>
+        <div class="form-row"><label class="form-label">Strengths</label><input class="form-control" id="rv_str"></div>
+        <div class="form-row"><label class="form-label">Areas for Improvement</label><input class="form-control" id="rv_imp"></div>
+        <div class="form-row"><label class="form-label">Goals Next Period</label><input class="form-control" id="rv_goals"></div>
+      </div>
+      <button class="btn btn-primary" onclick="submitReview()">Submit Review</button>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h3>Reviews ({{ reviews|length }})</h3>
+      <table><thead><tr><th>Employee</th><th>Period</th><th>Quality</th><th>Productivity</th><th>Teamwork</th><th>Punctuality</th><th>Initiative</th><th>Overall</th><th>Strengths</th></tr></thead><tbody>
+      {% for rv in reviews %}
+      <tr>
+        <td><a href="/hr/employees/{{ rv['employee_id'] }}"><strong>{{ rv['full_name'] }}</strong></a><br>
+          <span style="font-size:11px;color:var(--muted);">{{ rv['employee_number'] }}</span></td>
+        <td>{{ rv['review_period'] }}</td>
+        <td>{{ rv['work_quality'] or '—' }}</td><td>{{ rv['productivity'] or '—' }}</td>
+        <td>{{ rv['teamwork'] or '—' }}</td><td>{{ rv['punctuality'] or '—' }}</td>
+        <td>{{ rv['initiative'] or '—' }}</td>
+        <td style="font-weight:700;font-size:15px;{{ 'color:var(--success);' if rv['overall_score'] and rv['overall_score']>=7 else ('color:var(--danger);' if rv['overall_score'] and rv['overall_score']<5 else '') }}">
+          {{ "%.1f"|format(rv['overall_score']) if rv['overall_score'] else '—' }}</td>
+        <td style="font-size:12px;">{{ rv['strengths'] or '—' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="9" style="color:var(--muted);">No reviews yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+async function submitReview(){
+  var payload={
+    employee_id:parseInt(document.getElementById('rv_emp').value),
+    review_period:document.getElementById('rv_period').value,
+    work_quality:parseInt(document.getElementById('rv_quality').value)||null,
+    productivity:parseInt(document.getElementById('rv_prod').value)||null,
+    teamwork:parseInt(document.getElementById('rv_team').value)||null,
+    punctuality:parseInt(document.getElementById('rv_punct').value)||null,
+    initiative:parseInt(document.getElementById('rv_init').value)||null,
+    strengths:document.getElementById('rv_str').value,
+    areas_for_improvement:document.getElementById('rv_imp').value,
+    goals_next_period:document.getElementById('rv_goals').value,
+  };
+  if(!payload.employee_id||!payload.review_period){document.getElementById('err-rv').textContent='Employee and period required';return;}
+  var res=await fetch('/api/hr/performance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-rv').textContent=data.error||'Failed';return;}
+  alert('Review submitted. Overall: '+data.overall_score+'/10');window.location.reload();
+}
+</script></body></html>

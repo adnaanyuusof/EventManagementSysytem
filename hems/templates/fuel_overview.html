@@ -1,0 +1,85 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Fuel</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Fuel Module</h1>
+    <div class="topbar-right">
+      {% if can_approve and not today_closing %}
+      <button class="btn btn-primary btn-sm" onclick="doClose()">Close Day</button>{% endif %}
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card colored" style="background:#1e21e6;"><div class="stat-num">${{ "%.2f"|format(today_sales['rev']) }}</div><div class="stat-lbl">Today Revenue</div></div>
+      <div class="stat-card colored" style="background:#046e04;"><div class="stat-num">{{ "%.0f"|format(today_sales['ltrs']) }}L</div><div class="stat-lbl">Litres Sold Today</div></div>
+      <div class="stat-card colored" style="background:#a2f507;"><div class="stat-num" style="color:#1a2a00;">{{ pumps|length }}</div><div class="stat-lbl" style="color:rgba(0,0,0,0.65);">Active Pumps</div></div>
+      <div class="stat-card colored" style="background:{{ '#046e04' if today_closing else '#f25b0a' }};"><div class="stat-num">{{ 'Closed' if today_closing else 'Open' }}</div><div class="stat-lbl">Today's Status</div></div>
+    </div>
+
+    <div class="grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
+      <div class="card">
+        <h3>Current Fuel Prices</h3>
+        <table><thead><tr><th>Fuel Type</th><th>Price/Litre</th></tr></thead><tbody>
+        {% for p in prices %}
+        <tr><td>{{ p['fuel_type'].title() }}</td><td style="font-weight:700;">${{ "%.3f"|format(p['price_per_litre']) }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+        {% if can_approve %}
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px;">
+          <div class="err-msg" id="err-pr"></div>
+          <div class="grid-2">
+            <div class="form-row"><label class="form-label">Fuel Type</label>
+              <select class="form-control" id="pr_type"><option value="diesel">Diesel</option><option value="petrol">Petrol</option><option value="kerosene">Kerosene</option></select></div>
+            <div class="form-row"><label class="form-label">New Price/Litre ($)</label><input class="form-control" id="pr_price" type="number" step="0.001"></div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="setPrice()">Update Price</button>
+        </div>{% endif %}
+      </div>
+      <div class="card">
+        <h3>Pumps</h3>
+        <table><thead><tr><th>Pump</th><th>Fuel Type</th><th>Status</th></tr></thead><tbody>
+        {% for p in pumps %}
+        <tr><td><strong>{{ p['pump_number'] }}</strong></td><td>{{ p['fuel_type'].title() }}</td><td>Active</td></tr>
+        {% endfor %}
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Recent Sales</h3>
+        <a href="/fuel/pos" class="btn btn-primary btn-sm">Go to POS →</a>
+      </div>
+      <table><thead><tr><th>Ref</th><th>Pump</th><th>Customer</th><th>Fuel</th><th>Litres</th><th>Price/L</th><th>Total</th><th>Payment</th><th>Date</th></tr></thead><tbody>
+      {% for s in recent_sales %}
+      <tr>
+        <td style="font-family:monospace;font-size:12px;">{{ s['ref_number'] }}</td>
+        <td>{{ s['pump_number'] }}</td>
+        <td>{{ s['customer_name'] or 'Walk-in' }}</td>
+        <td>{{ s['fuel_type'].title() }}</td>
+        <td>{{ "%.1f"|format(s['litres']) }}L</td>
+        <td>${{ "%.3f"|format(s['price_per_litre']) }}</td>
+        <td style="font-weight:700;">${{ "%.2f"|format(s['total_amount']) }}</td>
+        <td>{{ s['payment_type'].title() }}</td>
+        <td>{{ s['sale_date'] }}</td>
+      </tr>
+      {% else %}<tr><td colspan="9" style="color:var(--muted);">No sales yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+async function setPrice(){
+  var res=await fetch('/api/fuel/prices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fuel_type:document.getElementById('pr_type').value,price_per_litre:parseFloat(document.getElementById('pr_price').value)})});
+  if(res.ok){alert('Price updated');window.location.reload();}
+  else document.getElementById('err-pr').textContent=(await res.json()).error||'Failed';
+}
+async function doClose(){
+  var notes=prompt('Notes for daily closing (optional):','');
+  if(notes===null) return;
+  var res=await fetch('/api/fuel/daily-close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:'{{ today }}',notes})});
+  var data=await res.json();
+  if(res.ok){alert('Day closed. Revenue: $'+data.total_revenue.toFixed(2)+' | Litres: '+data.total_litres.toFixed(1));window.location.reload();}
+  else alert(data.error||'Failed');
+}
+</script></body></html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Company Settings</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Company Settings</h1>
+      <div class="topbar-right"><div class="user-pill" id="topbar-user">—</div></div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('topbar-user').textContent=u.name;});</script>
+    <div class="content">
+
+      <div class="card">
+        <h3>Company Information</h3>
+        <div class="err-msg" id="msg1" style="margin-bottom:10px;"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Company Name</label><input class="form-control" id="company_name" value="{{ company['company_name'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Registration Number</label><input class="form-control" id="registration_number" value="{{ company['registration_number'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Tax Number</label><input class="form-control" id="tax_number" value="{{ company['tax_number'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Address</label><input class="form-control" id="address" value="{{ company['address'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Primary Email</label><input class="form-control" id="primary_email" value="{{ company['primary_email'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Primary Contact</label><input class="form-control" id="primary_contact" value="{{ company['primary_contact'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Report Header</label><input class="form-control" id="report_header" value="{{ company['report_header'] or '' }}"></div>
+          <div class="form-row"><label class="form-label">Report Footer</label><input class="form-control" id="report_footer" value="{{ company['report_footer'] or '' }}"></div>
+        </div>
+        <button class="btn btn-primary" onclick="saveSection(['company_name','registration_number','tax_number','address','primary_email','primary_contact','report_header','report_footer'],'msg1')">Save</button>
+      </div>
+
+      <div class="card">
+        <h3>Email / SMTP Settings</h3>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">
+          Used for sending password reset codes. For Gmail: host <strong>smtp.gmail.com</strong>, port <strong>587</strong>, and use a 16-character <strong>App Password</strong> (not your regular password — generate one at Google Account → Security → 2-Step Verification → App passwords).
+        </p>
+        <div class="err-msg" id="msg2" style="margin-bottom:10px;"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">SMTP Host</label><input class="form-control" id="smtp_host" value="{{ company['smtp_host'] or '' }}" placeholder="smtp.gmail.com"></div>
+          <div class="form-row"><label class="form-label">SMTP Port</label><input class="form-control" id="smtp_port" type="number" value="{{ company['smtp_port'] or 587 }}"></div>
+          <div class="form-row"><label class="form-label">SMTP Username (your email)</label><input class="form-control" id="smtp_user" value="{{ company['smtp_user'] or '' }}" placeholder="you@gmail.com"></div>
+          <div class="form-row"><label class="form-label">SMTP Password / App Password</label><input class="form-control" id="smtp_pass" type="password" placeholder="Leave blank to keep existing"></div>
+          <div class="form-row"><label class="form-label">From Address (shows in email)</label><input class="form-control" id="smtp_from" value="{{ company['smtp_from'] or '' }}" placeholder="HAMCO System &lt;you@gmail.com&gt;"></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="saveSmtp()">Save SMTP</button>
+          <button class="btn btn-secondary" onclick="testSmtp()">Send Test Email</button>
+          <span id="smtp-test-msg" style="font-size:13px;color:var(--muted);"></span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<script>
+async function saveSection(fields, msgId) {
+  var payload = {};
+  fields.forEach(function(f){ var el=document.getElementById(f); if(el) payload[f]=el.value; });
+  var res  = await fetch('/api/company', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  var msg  = document.getElementById(msgId);
+  if (!res.ok) { msg.textContent = data.error||'Failed'; msg.style.color='var(--danger)'; }
+  else         { msg.textContent = 'Saved.'; msg.style.color='var(--success)'; }
+}
+async function saveSmtp() {
+  var payload = {
+    smtp_host: document.getElementById('smtp_host').value,
+    smtp_port: parseInt(document.getElementById('smtp_port').value)||587,
+    smtp_user: document.getElementById('smtp_user').value,
+    smtp_from: document.getElementById('smtp_from').value,
+  };
+  var pass = document.getElementById('smtp_pass').value;
+  if (pass) payload.smtp_pass = pass;
+  var res  = await fetch('/api/company', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  var msg  = document.getElementById('msg2');
+  if (!res.ok) { msg.textContent=data.error||'Failed'; msg.style.color='var(--danger)'; }
+  else         { msg.textContent='SMTP settings saved.'; msg.style.color='var(--success)'; }
+}
+async function testSmtp() {
+  var el = document.getElementById('smtp-test-msg');
+  el.textContent = 'Sending...';
+  var res  = await fetch('/api/smtp-test', {method:'POST'});
+  var data = await res.json();
+  el.textContent = data.message || (res.ok ? 'Sent!' : 'Failed');
+  el.style.color = res.ok ? 'var(--success)' : 'var(--danger)';
+}
+</script>
+</body>
+</html>

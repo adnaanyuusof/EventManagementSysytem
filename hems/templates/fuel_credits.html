@@ -1,0 +1,83 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Fuel Credits</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Fuel Credit Accounts</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Add Fuel Customer</h3>
+      <div class="err-msg" id="err-c"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Name *</label><input class="form-control" id="c_name"></div>
+        <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="c_phone"></div>
+        <div class="form-row"><label class="form-label">Vehicle Plate</label><input class="form-control" id="c_plate"></div>
+        <div class="form-row"><label class="form-label">Credit Limit ($)</label><input class="form-control" id="c_limit" type="number" value="0"></div>
+      </div>
+      <button class="btn btn-primary" onclick="addCust()">Add Customer</button>
+    </div>{% endif %}
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <div style="width:240px;flex-shrink:0;">
+        <div class="card">
+          <h3>Customers</h3>
+          {% for c in customers %}
+          <a href="/fuel/credits?cust_id={{ c['id'] }}" style="display:block;padding:9px;border-radius:6px;margin-bottom:4px;background:{{ 'var(--input-bg)' if cust_id==c['id'] else 'transparent' }};border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:13px;color:var(--text);">{{ c['name'] }}</div>
+            <div style="font-size:11px;color:var(--muted);">{{ c['vehicle_plate'] or '—' }} · Limit: ${{ "%.0f"|format(c['credit_limit']) }}</div>
+          </a>{% else %}<p style="font-size:13px;color:var(--muted);">No credit customers.</p>{% endfor %}
+        </div>
+      </div>
+      {% if selected %}
+      <div style="flex:1;">
+        <div class="card" style="margin-bottom:16px;">
+          <h3>{{ selected['name'] }}</h3>
+          <div class="grid-2">
+            <div><div class="form-label">Vehicle Plate</div><div>{{ selected['vehicle_plate'] or '—' }}</div></div>
+            <div><div class="form-label">Credit Limit</div><div>${{ "%.2f"|format(selected['credit_limit']) }}</div></div>
+            <div><div class="form-label">Current Balance</div>
+              <div style="font-size:22px;font-weight:700;{{ 'color:var(--danger);' if ledger and ledger[0]['balance_after']>0 else 'color:var(--success);' }}">
+                ${{ "%.2f"|format(ledger[0]['balance_after']) if ledger else '0.00' }}</div></div>
+          </div>
+          {% if can_create %}
+          <hr class="divider"><h3 style="margin-bottom:10px;">Record Payment</h3>
+          <div class="err-msg" id="err-pay"></div>
+          <div class="grid-2">
+            <div class="form-row"><label class="form-label">Amount ($)</label><input class="form-control" id="pay_amt" type="number" step="0.01"></div>
+            <div class="form-row"><label class="form-label">Reference</label><input class="form-control" id="pay_ref"></div>
+          </div>
+          <button class="btn btn-primary" onclick="recPayment()">Record Payment</button>{% endif %}
+        </div>
+        <div class="card">
+          <h3>Ledger</h3>
+          <table><thead><tr><th>Date</th><th>Type</th><th>Ref</th><th>Amount</th><th>Balance</th></tr></thead><tbody>
+          {% for l in ledger %}
+          <tr><td>{{ l['created_at'][:10] }}</td><td>{{ l['transaction_type'].title() }}</td>
+            <td style="font-size:12px;">{{ l['ref'] or '—' }}</td>
+            <td style="{{ 'color:var(--danger);' if l['amount']>0 else 'color:var(--success);' }}">{{ ('+' if l['amount']>0 else '') + '$' + ("%.2f"|format(l['amount']|abs)) }}</td>
+            <td style="font-weight:600;">${{ "%.2f"|format(l['balance_after']) }}</td></tr>
+          {% else %}<tr><td colspan="5" style="color:var(--muted);">No transactions.</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </div>{% endif %}
+    </div>
+  </div>
+</div></div>
+<script>
+var CUST_ID = {{ cust_id or 'null' }};
+async function addCust(){
+  var res=await fetch('/api/fuel/customers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('c_name').value,phone:document.getElementById('c_phone').value,vehicle_plate:document.getElementById('c_plate').value,credit_limit:parseFloat(document.getElementById('c_limit').value)||0})});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-c').textContent=data.error||'Failed';return;}
+  window.location.href='/fuel/credits?cust_id='+data.id;
+}
+async function recPayment(){
+  var amt=parseFloat(document.getElementById('pay_amt').value)||0;
+  if(amt<=0){document.getElementById('err-pay').textContent='Enter amount';return;}
+  var res=await fetch('/api/fuel/credits/payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer_id:CUST_ID,amount:amt,ref:document.getElementById('pay_ref').value})});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-pay').textContent=data.error||'Failed';return;}
+  alert('Paid. New balance: $'+data.new_balance.toFixed(2)); window.location.reload();
+}
+</script></body></html>

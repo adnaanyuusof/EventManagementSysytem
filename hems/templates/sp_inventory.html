@@ -1,0 +1,117 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — SP Inventory</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Spare Parts Inventory</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    <div class="card" style="padding:14px 20px;margin-bottom:16px;">
+      <form method="get" style="display:flex;gap:10px;align-items:flex-end;">
+        <div class="form-row" style="margin:0;flex:1;"><label class="form-label">Search</label>
+          <input class="form-control" name="q" value="{{ q or '' }}" placeholder="Name, SKU, barcode, category"></div>
+        <button class="btn btn-primary btn-sm" type="submit">Search</button>
+        <a href="/spare-parts/inventory" class="btn btn-secondary btn-sm">Clear</a>
+      </form>
+    </div>
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Add Part</h3>
+      <div class="err-msg" id="err-p"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">SKU *</label><input class="form-control" id="p_sku"></div>
+        <div class="form-row"><label class="form-label">Barcode</label><input class="form-control" id="p_bc"></div>
+        <div class="form-row"><label class="form-label">Name *</label><input class="form-control" id="p_name"></div>
+        <div class="form-row"><label class="form-label">Category</label><input class="form-control" id="p_cat" placeholder="Engine, Brakes, Body..."></div>
+        <div class="form-row"><label class="form-label">Unit</label>
+          <select class="form-control" id="p_unit"><option>pcs</option><option>set</option><option>litre</option><option>kg</option><option>m</option><option>box</option></select></div>
+        <div class="form-row"><label class="form-label">Buy Price ($)</label><input class="form-control" id="p_buy" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Sell Price ($)</label><input class="form-control" id="p_sell" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Initial Stock</label><input class="form-control" id="p_qty" type="number" value="0"></div>
+        <div class="form-row"><label class="form-label">Reorder Level</label><input class="form-control" id="p_reorder" type="number" value="0"></div>
+      </div>
+      <button class="btn btn-primary" onclick="addPart()">Add Part</button>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h3>Parts ({{ products|length }})</h3>
+      <div style="overflow-x:auto;">
+      <table><thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Unit</th><th>Buy</th><th>Sell</th><th>Margin</th><th>Stock</th><th>Status</th>
+      {% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+      {% for p in products %}
+      {% set margin = ((p['sell_price']-p['buy_price'])/p['sell_price']*100) if p['sell_price'] > 0 else 0 %}
+      <tr style="{{ 'background:rgba(197,48,48,0.06);' if p['stock_qty'] <= p['reorder_level'] else '' }}">
+        <td style="font-family:monospace;font-size:12px;">{{ p['sku'] }}</td>
+        <td><strong>{{ p['name'] }}</strong></td>
+        <td>{{ p['category'] or '—' }}</td>
+        <td>{{ p['unit'] }}</td>
+        <td>${{ "%.2f"|format(p['buy_price']) }}</td>
+        <td>${{ "%.2f"|format(p['sell_price']) }}</td>
+        <td style="{{ 'color:var(--success);' if margin >= 30 else 'color:var(--warning);' }}">{{ "%.0f"|format(margin) }}%</td>
+        <td style="font-weight:700;{{ 'color:var(--danger);' if p['stock_qty'] <= p['reorder_level'] else 'color:var(--success);' }}">{{ "%.1f"|format(p['stock_qty']) }}</td>
+        <td>{{ 'Low Stock' if p['stock_qty'] <= p['reorder_level'] else 'OK' }}</td>
+        {% if can_edit %}
+        <td><button class="btn btn-secondary btn-sm"
+          onclick="openEdit({{ p['id'] }},'{{ p['name']|replace("'","\\'") }}','{{ p['sku'] }}','{{ p['barcode'] or '' }}','{{ p['category'] or '' }}','{{ p['unit'] }}',{{ p['buy_price'] }},{{ p['sell_price'] }},{{ p['stock_qty'] }},{{ p['reorder_level'] }})">✏️</button></td>
+        {% endif %}
+      </tr>
+      {% else %}<tr><td colspan="10" style="color:var(--muted);">No parts found.</td></tr>{% endfor %}
+      </tbody></table>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Part</div>
+    <input type="hidden" id="ep_id">
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Name</label><input class="form-control" id="ep_name"></div>
+      <div class="form-row"><label class="form-label">Category</label><input class="form-control" id="ep_cat"></div>
+      <div class="form-row"><label class="form-label">Buy Price ($)</label><input class="form-control" id="ep_buy" type="number" step="0.01"></div>
+      <div class="form-row"><label class="form-label">Sell Price ($)</label><input class="form-control" id="ep_sell" type="number" step="0.01"></div>
+      <div class="form-row"><label class="form-label">Stock Qty</label><input class="form-control" id="ep_qty" type="number" step="0.001"></div>
+      <div class="form-row"><label class="form-label">Reorder Level</label><input class="form-control" id="ep_reorder" type="number"></div>
+      <div class="form-row"><label class="form-label">Status</label>
+        <select class="form-control" id="ep_active"><option value="1">Active</option><option value="0">Inactive</option></select></div>
+    </div>
+    <div class="err-msg" id="err-ep"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('editModal').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('editModal').addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});
+function openEdit(id,name,sku,bc,cat,unit,buy,sell,qty,reorder){
+  document.getElementById('ep_id').value=id;
+  document.getElementById('ep_name').value=name;
+  document.getElementById('ep_cat').value=cat;
+  document.getElementById('ep_buy').value=buy;
+  document.getElementById('ep_sell').value=sell;
+  document.getElementById('ep_qty').value=qty;
+  document.getElementById('ep_reorder').value=reorder;
+  document.getElementById('editModal').classList.add('open');
+}
+async function saveEdit(){
+  var id=document.getElementById('ep_id').value;
+  var payload={name:document.getElementById('ep_name').value,category:document.getElementById('ep_cat').value,buy_price:parseFloat(document.getElementById('ep_buy').value)||0,sell_price:parseFloat(document.getElementById('ep_sell').value)||0,stock_qty:parseFloat(document.getElementById('ep_qty').value)||0,reorder_level:parseFloat(document.getElementById('ep_reorder').value)||0,is_active:parseInt(document.getElementById('ep_active').value)};
+  var res=await fetch('/api/sp/products/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload();
+  else document.getElementById('err-ep').textContent=(await res.json()).error||'Failed';
+}
+async function addPart(){
+  var payload={sku:document.getElementById('p_sku').value,barcode:document.getElementById('p_bc').value||null,name:document.getElementById('p_name').value,category:document.getElementById('p_cat').value,unit:document.getElementById('p_unit').value,buy_price:parseFloat(document.getElementById('p_buy').value)||0,sell_price:parseFloat(document.getElementById('p_sell').value)||0,stock_qty:parseFloat(document.getElementById('p_qty').value)||0,reorder_level:parseFloat(document.getElementById('p_reorder').value)||0};
+  var res=await fetch('/api/sp/products',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-p').textContent=data.error||'Failed';return;}
+  window.location.reload();
+}
+</script></body></html>

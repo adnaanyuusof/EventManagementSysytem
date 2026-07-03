@@ -1,0 +1,77 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Attendance</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Attendance</h1>
+    <div class="topbar-right">
+      <form method="get" style="display:flex;gap:8px;align-items:center;">
+        <label class="form-label" style="margin:0;white-space:nowrap;">Date</label>
+        <input class="form-control" type="date" name="date" value="{{ date_filter }}" style="width:160px;">
+        <button class="btn btn-primary btn-sm" type="submit">Go</button>
+      </form>
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card colored" style="background:#046e04;"><div class="stat-num">{{ summary.get('present',0) }}</div><div class="stat-lbl">Present</div></div>
+      <div class="stat-card colored" style="background:#f25b0a;"><div class="stat-num">{{ summary.get('absent',0) }}</div><div class="stat-lbl">Absent</div></div>
+      <div class="stat-card colored" style="background:#f51423;"><div class="stat-num">{{ summary.get('late',0) }}</div><div class="stat-lbl">Late</div></div>
+      <div class="stat-card colored" style="background:#82edea;"><div class="stat-num" style="color:#0a2a2a;">{{ summary.get('half_day',0) }}</div><div class="stat-lbl" style="color:rgba(0,0,0,0.65);">Half Day</div></div>
+    </div>
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Log Attendance for {{ date_filter }}</h3>
+      <div class="err-msg" id="err-a"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Employee</label>
+          <select class="form-control" id="a_emp">
+            <option value="">— select —</option>
+            {% for e in employees %}<option value="{{ e['id'] }}">{{ e['full_name'] }} ({{ e['employee_number'] }})</option>{% endfor %}
+          </select></div>
+        <div class="form-row"><label class="form-label">Status</label>
+          <select class="form-control" id="a_status">
+            <option value="present">Present</option><option value="absent">Absent</option>
+            <option value="late">Late</option><option value="half_day">Half Day</option><option value="holiday">Holiday</option>
+          </select></div>
+        <div class="form-row"><label class="form-label">Check In (HH:MM)</label><input class="form-control" id="a_in" placeholder="08:00"></div>
+        <div class="form-row"><label class="form-label">Check Out (HH:MM)</label><input class="form-control" id="a_out" placeholder="17:00"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="a_notes"></div>
+      </div>
+      <button class="btn btn-primary" onclick="logAttendance()">Log</button>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h3>Attendance — {{ date_filter }} ({{ records|length }} records)</h3>
+      <table><thead><tr><th>Employee</th><th>Title</th><th>Department</th><th>Status</th><th>Check In</th><th>Check Out</th><th>Hours</th><th>Notes</th></tr></thead><tbody>
+      {% for r in records %}
+      <tr>
+        <td><a href="/hr/employees/{{ r['employee_id'] }}">{{ r['full_name'] }}</a></td>
+        <td>{{ r['job_title'] }}</td><td>{{ r['department'] or '—' }}</td>
+        <td style="{{ 'color:var(--success);' if r['status']=='present' else ('color:var(--danger);' if r['status']=='absent' else '') }}">{{ r['status'].title() }}</td>
+        <td>{{ r['check_in'] or '—' }}</td><td>{{ r['check_out'] or '—' }}</td>
+        <td>{{ r['hours_worked'] or '—' }}</td><td>{{ r['notes'] or '' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="8" style="color:var(--muted);">No records for this date.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+var WORK_DATE = '{{ date_filter }}';
+async function logAttendance(){
+  var payload={
+    employee_id: parseInt(document.getElementById('a_emp').value),
+    work_date: WORK_DATE,
+    status: document.getElementById('a_status').value,
+    check_in: document.getElementById('a_in').value||null,
+    check_out: document.getElementById('a_out').value||null,
+    notes: document.getElementById('a_notes').value,
+  };
+  if(!payload.employee_id){document.getElementById('err-a').textContent='Select an employee';return;}
+  var res=await fetch('/api/hr/attendance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload();
+  else document.getElementById('err-a').textContent=(await res.json()).error||'Failed';
+}
+</script></body></html>

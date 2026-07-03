@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Customers</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Customers</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="card" style="padding:14px 20px;margin-bottom:16px;">
+      <form method="get" style="display:flex;gap:10px;align-items:flex-end;">
+        <div class="form-row" style="margin:0;flex:1;"><label class="form-label">Search</label>
+          <input class="form-control" name="q" value="{{ q or '' }}" placeholder="Name, company, phone"></div>
+        <button class="btn btn-primary btn-sm" type="submit">Search</button>
+        <a href="/crm/customers" class="btn btn-secondary btn-sm">Clear</a>
+      </form>
+    </div>
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Add Customer</h3>
+      <div class="err-msg" id="err-c"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Name *</label><input class="form-control" id="c_name"></div>
+        <div class="form-row"><label class="form-label">Company</label><input class="form-control" id="c_co"></div>
+        <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="c_phone"></div>
+        <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="c_email" type="email"></div>
+        <div class="form-row"><label class="form-label">Type</label>
+          <select class="form-control" id="c_type"><option value="individual">Individual</option><option value="company">Company</option><option value="government">Government</option></select></div>
+        <div class="form-row"><label class="form-label">Credit Limit ($)</label><input class="form-control" id="c_limit" type="number" value="0"></div>
+        <div class="form-row"><label class="form-label">City</label><input class="form-control" id="c_city"></div>
+        <div class="form-row"><label class="form-label">Address</label><input class="form-control" id="c_addr"></div>
+      </div>
+      <button class="btn btn-primary" onclick="addCust()">Add Customer</button>
+    </div>{% endif %}
+    <div class="card">
+      <h3>Customers ({{ customers|length }})</h3>
+      <table><thead><tr><th>Ref</th><th>Name</th><th>Company</th><th>Type</th><th>Phone</th><th>City</th><th>Credit Limit</th><th></th></tr></thead><tbody>
+      {% for c in customers %}<tr>
+        <td style="font-family:monospace;font-size:12px;">{{ c['ref'] }}</td>
+        <td><a href="/crm/customers/{{ c['id'] }}"><strong>{{ c['name'] }}</strong></a></td>
+        <td>{{ c['company'] or '—' }}</td><td>{{ c['customer_type'].title() }}</td>
+        <td>{{ c['phone'] or '—' }}</td><td>{{ c['city'] or '—' }}</td>
+        <td>${{ "%.0f"|format(c['credit_limit']) }}</td>
+        <td><a href="/crm/customers/{{ c['id'] }}" class="btn btn-secondary btn-sm">Open</a></td>
+      </tr>{% else %}<tr><td colspan="8" style="color:var(--muted);">No customers.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+<script>
+async function addCust(){
+  var payload={name:document.getElementById('c_name').value,company:document.getElementById('c_co').value,phone:document.getElementById('c_phone').value,email:document.getElementById('c_email').value,customer_type:document.getElementById('c_type').value,credit_limit:parseFloat(document.getElementById('c_limit').value)||0,city:document.getElementById('c_city').value,address:document.getElementById('c_addr').value};
+  var res=await fetch('/api/crm/customers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-c').textContent=data.error||'Failed';return;}
+  window.location.href='/crm/customers/'+data.id;
+}
+</script></body></html>

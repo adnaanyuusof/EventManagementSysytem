@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Receiving</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Stock Receiving</h1>
+      <div class="topbar-right"><div class="user-pill" id="tu">—</div></div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+    <div class="content">
+
+      {% if can_create %}
+      <div class="card">
+        <h3>New Receipt</h3>
+        <div class="err-msg" id="err-r"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">Warehouse</label>
+            <select class="form-control" id="r_wh">
+              {% for w in warehouses %}<option value="{{ w['id'] }}">{{ w['name'] }}</option>{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">Date Received</label>
+            <input class="form-control" id="r_date" type="date"></div>
+          <div class="form-row"><label class="form-label">Supplier</label>
+            <input class="form-control" id="r_supplier" placeholder="Supplier name"></div>
+          <div class="form-row"><label class="form-label">Notes</label>
+            <input class="form-control" id="r_notes"></div>
+        </div>
+
+        <!-- Line items -->
+        <h3 style="margin-bottom:10px;">Items</h3>
+        <div id="lines-wrap">
+          <div class="rcv-line grid-2" style="margin-bottom:10px;background:var(--input-bg);padding:12px;border-radius:8px;" data-idx="0">
+            <div class="form-row"><label class="form-label">Product</label>
+              <select class="form-control line-product">
+                <option value="">— select product —</option>
+                {% for p in products %}<option value="{{ p['id'] }}">{{ p['name'] }} ({{ p['sku'] }})</option>{% endfor %}
+              </select></div>
+            <div class="form-row"><label class="form-label">Quantity</label>
+              <input class="form-control line-qty" type="number" step="0.001" min="0.001"></div>
+            <div class="form-row"><label class="form-label">Unit Cost</label>
+              <input class="form-control line-cost" type="number" step="0.01" value="0"></div>
+            <div class="form-row"><label class="form-label">Batch / Lot Number</label>
+              <input class="form-control line-batch" placeholder="e.g. LOT-2026-01 (optional)"></div>
+            <div class="form-row"><label class="form-label">Expiry Date</label>
+              <input class="form-control line-expiry" type="date"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:8px;">
+          <button class="btn btn-secondary btn-sm" onclick="addLine()">+ Add Item</button>
+          <button class="btn btn-primary" onclick="saveReceipt()">Confirm Receipt</button>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Recent receipts -->
+      <div class="card">
+        <h3>Recent Receipts</h3>
+        <table>
+          <thead><tr><th>Reference</th><th>Warehouse</th><th>Supplier</th><th>Date</th><th>Lines</th><th>Status</th></tr></thead>
+          <tbody>
+          {% for r in receipts %}
+          <tr>
+            <td style="font-family:monospace;font-weight:600;">{{ r['ref_number'] }}</td>
+            <td>{{ r['warehouse_name'] }}</td>
+            <td>{{ r['supplier'] or '—' }}</td>
+            <td>{{ r['received_date'] }}</td>
+            <td>{{ r['line_count'] }}</td>
+            <td>{{ r['status'].title() }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="color:var(--muted);">No receipts yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var lineIdx = 1;
+
+function addLine() {
+  var wrap = document.getElementById('lines-wrap');
+  var tpl  = wrap.querySelector('.rcv-line').cloneNode(true);
+  tpl.setAttribute('data-idx', lineIdx++);
+  tpl.querySelectorAll('input').forEach(function(i){ i.value=''; });
+  tpl.querySelector('.line-cost').value = '0';
+  var rm = document.createElement('button');
+  rm.className = 'btn btn-secondary btn-sm';
+  rm.style.marginTop = '8px';
+  rm.textContent = '✕ Remove';
+  rm.onclick = function(){ wrap.removeChild(tpl); };
+  tpl.appendChild(rm);
+  wrap.appendChild(tpl);
+}
+
+async function saveReceipt() {
+  var lines = [];
+  document.querySelectorAll('.rcv-line').forEach(function(line){
+    var pid = line.querySelector('.line-product').value;
+    var qty = parseFloat(line.querySelector('.line-qty').value);
+    if (!pid || !qty) return;
+    lines.push({
+      product_id:   parseInt(pid),
+      qty:          qty,
+      unit_cost:    parseFloat(line.querySelector('.line-cost').value)||0,
+      batch_number: line.querySelector('.line-batch').value||null,
+      expiry_date:  line.querySelector('.line-expiry').value||null,
+    });
+  });
+  if (!lines.length) { document.getElementById('err-r').textContent='Add at least one item.'; return; }
+  var payload = {
+    warehouse_id:  parseInt(document.getElementById('r_wh').value),
+    received_date: document.getElementById('r_date').value,
+    supplier:      document.getElementById('r_supplier').value,
+    notes:         document.getElementById('r_notes').value,
+    lines: lines,
+  };
+  var res  = await fetch('/api/warehouse/receipts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-r').textContent = data.error||'Failed'; return; }
+  window.location.reload();
+}
+
+// Pre-set today's date
+document.getElementById('r_date').valueAsDate = new Date();
+</script>
+</body>
+</html>

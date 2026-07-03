@@ -1,0 +1,383 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Inventory</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+.barcode-popup {
+  position:fixed;inset:0;background:rgba(0,0,0,0.5);
+  display:flex;align-items:center;justify-content:center;z-index:999;
+  opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.barcode-popup.open{opacity:1;pointer-events:all;}
+.barcode-box{
+  background:var(--card);padding:28px;border-radius:12px;
+  text-align:center;box-shadow:0 16px 48px rgba(0,0,0,0.22);min-width:280px;
+}
+.barcode-box h4{margin-bottom:4px;font-size:15px;color:var(--text);}
+.barcode-box p{font-size:12px;color:var(--muted);margin-bottom:12px;}
+.scan-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:12px;}
+.scan-row .form-control{margin-bottom:0;}
+.tbl-actions{display:flex;gap:6px;flex-wrap:wrap;}
+</style>
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Inventory</h1>
+      <div class="topbar-right"><div class="user-pill" id="tu">—</div></div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+
+    <div class="content">
+
+      <!-- Barcode scanner lookup -->
+      <div class="card" style="margin-bottom:16px;">
+        <h3>🔍 Barcode / SKU Lookup</h3>
+        <div class="scan-row">
+          <div style="flex:1;">
+            <label class="form-label">Scan barcode or type SKU and press Enter</label>
+            <input class="form-control" id="scan-input" placeholder="Scan or type here...">
+          </div>
+          <button class="btn btn-primary" onclick="doScan()">Look Up</button>
+        </div>
+        <div id="scan-result" style="font-size:13.5px;color:var(--muted);min-height:18px;"></div>
+      </div>
+
+      <!-- Filter -->
+      <div class="card" style="padding:14px 20px;margin-bottom:16px;">
+        <form method="get" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+          <div class="form-row" style="margin:0;flex:1;min-width:160px;">
+            <label class="form-label">Search</label>
+            <input class="form-control" name="q" value="{{ q or '' }}" placeholder="Name, SKU, barcode">
+          </div>
+          <div class="form-row" style="margin:0;">
+            <label class="form-label">Warehouse</label>
+            <select class="form-control" name="warehouse_id">
+              <option value="">All</option>
+              {% for w in warehouses %}<option value="{{ w['id'] }}" {{ 'selected' if selected_wh==w['id'] }}>{{ w['name'] }}</option>{% endfor %}
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm" type="submit" style="margin-bottom:2px;">Filter</button>
+          <a href="/warehouse/inventory" class="btn btn-secondary btn-sm" style="margin-bottom:2px;">Clear</a>
+        </form>
+      </div>
+
+      <!-- Add product (only with warehouse.create) -->
+      {% if can_create %}
+      <div class="card" style="margin-bottom:16px;">
+        <h3>Add New Product</h3>
+        <div class="err-msg" id="err-p"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">SKU *</label><input class="form-control" id="p_sku"></div>
+          <div class="form-row"><label class="form-label">Barcode (EAN/UPC)</label><input class="form-control" id="p_barcode" placeholder="Leave blank to use SKU"></div>
+          <div class="form-row"><label class="form-label">Product Name *</label><input class="form-control" id="p_name"></div>
+          <div class="form-row"><label class="form-label">Category</label>
+            <div style="display:flex;gap:8px;align-items:flex-end;">
+              <select class="form-control" id="p_cat" style="flex:1;" onchange="handleCatChange(this)">
+                <option value="">— select —</option>
+                {% for c in categories %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+                <option value="__new__">➕ Add new category...</option>
+              </select>
+            </div>
+            <div id="new-cat-row" style="display:none;margin-top:8px;display:none;">
+              <div style="display:flex;gap:8px;">
+                <input class="form-control" id="new-cat-name" placeholder="New category name" style="flex:1;">
+                <button class="btn btn-primary btn-sm" onclick="saveNewCategory()">Add</button>
+                <button class="btn btn-secondary btn-sm" onclick="cancelNewCat()">Cancel</button>
+              </div>
+              <div class="err-msg" id="err-cat"></div>
+            </div></div>
+          <div class="form-row"><label class="form-label">Unit</label>
+            <select class="form-control" id="p_unit">
+              <option>pcs</option><option>kg</option><option>litre</option><option>m</option><option>box</option><option>bag</option><option>can</option>
+            </select></div>
+          <div class="form-row"><label class="form-label">Buy Price ($)</label><input class="form-control" id="p_buy" type="number" step="0.01" value="0"></div>
+          <div class="form-row"><label class="form-label">Reorder Level (alert threshold)</label><input class="form-control" id="p_reorder" type="number" value="0"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addProduct()">Add Product</button>
+      </div>
+      {% endif %}
+
+      <!-- Inventory table -->
+      <div class="card">
+        <h3>Stock — {{ inventory|length }} lines</h3>
+        <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th><th>Product</th><th>Category</th><th>Warehouse</th>
+              <th>Qty</th><th>Unit</th><th>Buy Price</th><th>Stock Value</th>
+              <th>Status</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in inventory %}
+          <tr style="{{ 'background:rgba(197,48,48,0.06);' if row['qty'] <= row['reorder_level'] and row['qty'] > 0 else ('background:rgba(197,48,48,0.12);' if row['qty'] <= 0 else '') }}">
+            <td style="font-family:monospace;font-size:12px;">{{ row['sku'] }}</td>
+            <td><strong>{{ row['product_name'] }}</strong></td>
+            <td style="color:var(--muted);">{{ row['category'] or '—' }}</td>
+            <td>{{ row['warehouse_name'] }}</td>
+            <td style="font-weight:700;{{ 'color:var(--danger);' if row['qty'] <= row['reorder_level'] else 'color:var(--success);' }}">
+              {{ "%.2f"|format(row['qty']) }}
+            </td>
+            <td style="color:var(--muted);">{{ row['unit'] }}</td>
+            <td>${{ "%.2f"|format(row['buy_price'] or 0) }}</td>
+            <td>${{ "%.2f"|format((row['qty'] or 0) * (row['buy_price'] or 0)) }}</td>
+            <td>
+              {% if row['qty'] <= 0 %}Out of Stock
+              {% elif row['qty'] <= row['reorder_level'] %}Low Stock
+              {% else %}OK{% endif %}
+            </td>
+            <td>
+              <div class="tbl-actions">
+                <button class="btn btn-secondary btn-sm"
+                  onclick="showBarcode('{{ row['barcode'] or row['sku'] }}','{{ row['product_name']|replace("'","\\'")|replace('"','&quot;') }}','{{ row['sku'] }}')">
+                  ⊞ Barcode
+                </button>
+                {% if can_create %}
+                <button class="btn btn-primary btn-sm"
+                  onclick="openAddStock({{ row['product_id'] }},'{{ row['product_name']|replace("'","\\'")|replace('"','&quot;') }}',{{ row['warehouse_id'] }},'{{ row['warehouse_name'] }}',{{ row['qty'] }})">
+                  + Stock
+                </button>
+                {% endif %}
+                {% if can_edit %}
+                <button class="btn btn-secondary btn-sm"
+                  onclick="openEdit({{ row['product_id'] }},'{{ row['product_name']|replace("'","\\'")|replace('"','&quot;') }}','{{ row['sku'] }}','{{ row['barcode'] or '' }}','{{ row['unit'] }}',{{ row['buy_price'] or 0 }},{{ row['reorder_level'] }},{{ row['category_id'] or 'null' }})">
+                  ✏️ Edit
+                </button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10" style="color:var(--muted);">No inventory found.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+
+        <!-- Stock value summary -->
+        {% if inventory %}
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);font-size:13.5px;color:var(--muted);">
+          Total stock value shown:
+          <strong style="color:var(--text);">
+            ${{ "%.2f"|format(inventory|sum(attribute='qty') * 0) }}
+          </strong>
+          <span id="total-value-label"></span>
+        </div>
+        {% endif %}
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Barcode popup -->
+<div class="barcode-popup" id="bc-popup" onclick="if(event.target===this)closeBarcode()">
+  <div class="barcode-box">
+    <h4 id="bc-name"></h4>
+    <p id="bc-sku"></p>
+    <svg id="bc-svg" height="80" style="display:block;margin:0 auto 12px;"></svg>
+    <p id="bc-val" style="font-family:monospace;font-size:14px;letter-spacing:2px;margin-bottom:16px;"></p>
+    <div style="display:flex;gap:8px;justify-content:center;">
+      <button class="btn btn-secondary btn-sm" onclick="window.print()">🖨️ Print</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeBarcode()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Stock modal -->
+<div class="modal-overlay" id="addStockModal">
+  <div class="modal-box">
+    <div class="modal-title" id="as-title">Add Stock</div>
+    <input type="hidden" id="as_product_id">
+    <input type="hidden" id="as_warehouse_id">
+    <div class="form-row"><label class="form-label">Warehouse</label><input class="form-control" id="as_wh_name" readonly></div>
+    <div class="form-row"><label class="form-label">Current Qty</label><input class="form-control" id="as_current" readonly></div>
+    <div class="form-row"><label class="form-label">Quantity to Add *</label><input class="form-control" id="as_qty" type="number" step="0.001" min="0.001"></div>
+    <div class="form-row"><label class="form-label">Unit Cost ($)</label><input class="form-control" id="as_cost" type="number" step="0.01" value="0"></div>
+    <div class="form-row"><label class="form-label">Supplier</label><input class="form-control" id="as_supplier" placeholder="Optional"></div>
+    <div class="form-row"><label class="form-label">Batch / Lot Number</label><input class="form-control" id="as_batch" placeholder="Optional"></div>
+    <div class="form-row"><label class="form-label">Expiry Date</label><input class="form-control" id="as_expiry" type="date"></div>
+    <div class="err-msg" id="err-as"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveAddStock()">Add Stock</button>
+      <button class="btn btn-secondary" onclick="closeModal('addStockModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Product modal -->
+<div class="modal-overlay" id="editProductModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Product</div>
+    <input type="hidden" id="ep_id">
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Product Name</label><input class="form-control" id="ep_name"></div>
+      <div class="form-row"><label class="form-label">Barcode</label><input class="form-control" id="ep_barcode"></div>
+      <div class="form-row"><label class="form-label">Unit</label>
+        <select class="form-control" id="ep_unit">
+          <option>pcs</option><option>kg</option><option>litre</option><option>m</option><option>box</option><option>bag</option><option>can</option>
+        </select></div>
+      <div class="form-row"><label class="form-label">Category</label>
+        <select class="form-control" id="ep_cat">
+          <option value="">— select —</option>
+          {% for c in categories %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+        </select></div>
+      <div class="form-row"><label class="form-label">Buy Price ($)</label><input class="form-control" id="ep_buy" type="number" step="0.01"></div>
+      <div class="form-row"><label class="form-label">Reorder Level</label><input class="form-control" id="ep_reorder" type="number" step="0.01"></div>
+      <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Status</label>
+        <select class="form-control" id="ep_active">
+          <option value="1">Active</option>
+          <option value="0">Inactive</option>
+        </select></div>
+    </div>
+    <div class="err-msg" id="err-ep"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+      <button class="btn btn-secondary" onclick="closeModal('editProductModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Modals ── */
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(function(el){
+  el.addEventListener('click', function(e){ if(e.target===this) this.classList.remove('open'); });
+});
+
+/* ── Add Stock ── */
+function openAddStock(pid, name, wid, wname, currentQty) {
+  document.getElementById('as_product_id').value = pid;
+  document.getElementById('as_warehouse_id').value = wid;
+  document.getElementById('as-title').textContent = 'Add Stock — ' + name;
+  document.getElementById('as_wh_name').value  = wname;
+  document.getElementById('as_current').value  = currentQty;
+  document.getElementById('as_qty').value      = '';
+  document.getElementById('as_cost').value     = '0';
+  document.getElementById('as_supplier').value = '';
+  document.getElementById('as_batch').value    = '';
+  document.getElementById('as_expiry').value   = '';
+  document.getElementById('err-as').textContent = '';
+  document.getElementById('addStockModal').classList.add('open');
+  document.getElementById('as_qty').focus();
+}
+async function saveAddStock() {
+  var pid = document.getElementById('as_product_id').value;
+  var qty = parseFloat(document.getElementById('as_qty').value);
+  if (!qty || qty <= 0) { document.getElementById('err-as').textContent='Enter a quantity > 0'; return; }
+  var payload = {
+    warehouse_id:  parseInt(document.getElementById('as_warehouse_id').value),
+    qty:           qty,
+    unit_cost:     parseFloat(document.getElementById('as_cost').value)||0,
+    supplier:      document.getElementById('as_supplier').value||null,
+    batch_number:  document.getElementById('as_batch').value||null,
+    expiry_date:   document.getElementById('as_expiry').value||null,
+  };
+  var res  = await fetch('/api/warehouse/products/'+pid+'/add-stock', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-as').textContent = data.error||'Failed'; return; }
+  window.location.reload();
+}
+
+/* ── Edit Product ── */
+function openEdit(id, name, sku, barcode, unit, buyPrice, reorder, catId) {
+  document.getElementById('ep_id').value      = id;
+  document.getElementById('ep_name').value    = name;
+  document.getElementById('ep_barcode').value = barcode;
+  document.getElementById('ep_buy').value     = buyPrice;
+  document.getElementById('ep_reorder').value = reorder;
+  // Unit select
+  var us = document.getElementById('ep_unit');
+  for(var i=0;i<us.options.length;i++) us.options[i].selected = (us.options[i].value===unit);
+  // Category select
+  var cs = document.getElementById('ep_cat');
+  for(var i=0;i<cs.options.length;i++) cs.options[i].selected = (parseInt(cs.options[i].value)===catId);
+  document.getElementById('err-ep').textContent = '';
+  document.getElementById('editProductModal').classList.add('open');
+}
+async function saveEdit() {
+  var id = document.getElementById('ep_id').value;
+  var payload = {
+    name:          document.getElementById('ep_name').value,
+    barcode:       document.getElementById('ep_barcode').value||null,
+    unit:          document.getElementById('ep_unit').value,
+    category_id:   document.getElementById('ep_cat').value||null,
+    buy_price:     parseFloat(document.getElementById('ep_buy').value)||0,
+    reorder_level: parseFloat(document.getElementById('ep_reorder').value)||0,
+    is_active:     parseInt(document.getElementById('ep_active').value),
+  };
+  var res  = await fetch('/api/warehouse/products/'+id, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-ep').textContent = data.error||'Failed'; return; }
+  window.location.reload();
+}
+
+/* ── Barcode renderer (Code128B) ── */
+var C128_CHARS = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
+var C128_PAT = ['11011001100','11001101100','11001100110','10010011000','10010001100','10001001100','10011001000','10011000100','10001100100','11001001000','11001000100','11000100100','10110011100','10011011100','10011001110','10111001100','10011101100','10011100110','11001110010','11001011100','11001001110','11011100100','11001110100','11101101110','11101001100','11100101100','11100100110','11101100100','11100110100','11100110010','11011011000','11011000110','11000110110','10100011000','10001011000','10001000110','10110001000','10001101000','10011101000','10000101100','10000100110','10110000100','10000110100','10000110010','11000010010','11001010000','11110111010','11000010100','10001111010','10100111100','10010111100','10010011110','10111100100','10011110100','10011110010','11110100100','11110010100','11110010010','11011110100','11011110010','11110110100','11110110010','11011010000','11011001000','11001011000','11001001100'];
+function encodeC128(text) {
+  var bars = '11010010000', check = 104;
+  for(var i=0;i<text.length;i++){
+    var idx = C128_CHARS.indexOf(text[i]);
+    if(idx<0)idx=0;
+    check += (idx+32)*(i+1);
+    bars += (C128_PAT[idx]||C128_PAT[0]);
+  }
+  bars += (C128_PAT[check%103]||C128_PAT[0]);
+  bars += '1100011101011';
+  return bars;
+}
+function drawBarcode(svgEl, data) {
+  var bars=encodeC128(data), W=bars.length*1.8+20;
+  svgEl.setAttribute('width',W); svgEl.setAttribute('viewBox','0 0 '+W+' 80');
+  var html='';
+  for(var i=0;i<bars.length;i++) if(bars[i]==='1') html+='<rect x="'+(10+i*1.8).toFixed(1)+'" y="5" width="1.6" height="65" fill="var(--text)"/>';
+  svgEl.innerHTML=html;
+}
+function showBarcode(bc,name,sku){
+  document.getElementById('bc-name').textContent=name;
+  document.getElementById('bc-sku').textContent='SKU: '+sku;
+  document.getElementById('bc-val').textContent=bc;
+  drawBarcode(document.getElementById('bc-svg'),bc);
+  document.getElementById('bc-popup').classList.add('open');
+}
+function closeBarcode(){ document.getElementById('bc-popup').classList.remove('open'); }
+
+/* ── Barcode scan lookup ── */
+async function doScan(){
+  var bc=document.getElementById('scan-input').value.trim();
+  if(!bc)return;
+  var res=await fetch('/api/warehouse/stock-by-barcode?barcode='+encodeURIComponent(bc));
+  var data=await res.json();
+  var el=document.getElementById('scan-result');
+  if(!res.ok||!data.length){el.innerHTML='<span style="color:var(--danger);">No product found for: '+bc+'</span>';return;}
+  el.innerHTML=data.map(function(r){
+    return '<strong>'+r.name+'</strong> ['+r.sku+'] — '+r.warehouse_name+': <strong style="color:'+(r.qty<=r.reorder_level?'var(--danger)':'var(--success)')+'">'+r.qty+' '+r.unit+'</strong>'+(r.qty<=r.reorder_level?' ⚠ Low Stock':'');
+  }).join('<br>');
+}
+document.getElementById('scan-input').addEventListener('keydown',function(e){if(e.key==='Enter')doScan();});
+
+/* ── Stock value total ── */
+(function(){
+  var rows = document.querySelectorAll('tbody tr');
+  var total = 0;
+  rows.forEach(function(row){
+    var cells = row.querySelectorAll('td');
+    if(cells.length >= 8){
+      var val = parseFloat((cells[7].textContent||'').replace('$',''))||0;
+      total += val;
+    }
+  });
+  var el = document.getElementById('total-value-label');
+  if(el) el.textContent = ' $'+total.toFixed(2);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Warehouse Reports</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar">
+      <h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Warehouse Reports</h1>
+      <div class="topbar-right">
+        <form method="get" style="display:flex;gap:8px;align-items:center;">
+          <label class="form-label" style="margin:0;white-space:nowrap;">Period</label>
+          <input class="form-control" name="month" type="month" value="{{ month }}" style="border-bottom:2px solid var(--border);width:160px;">
+          <button class="btn btn-primary btn-sm" type="submit">Go</button>
+        </form>
+        <div class="user-pill" id="tu">—</div>
+      </div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+
+    <div class="content">
+
+      <!-- Stock Value by Warehouse -->
+      <div class="card">
+        <h3>📊 Stock Value by Warehouse</h3>
+        <table>
+          <thead><tr><th>Warehouse</th><th>Products</th><th>Total Units</th><th>Stock Value (Qty × Buy Price)</th></tr></thead>
+          <tbody>
+          {% set grand_total = namespace(v=0) %}
+          {% for row in stock_value %}
+          {% set grand_total.v = grand_total.v + (row['total_value'] or 0) %}
+          <tr>
+            <td><strong>{{ row['warehouse_name'] }}</strong></td>
+            <td>{{ row['product_count'] }}</td>
+            <td>{{ "%.1f"|format(row['total_qty'] or 0) }}</td>
+            <td style="font-weight:700;color:var(--success);">${{ "%.2f"|format(row['total_value'] or 0) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="color:var(--muted);">No data.</td></tr>
+          {% endfor %}
+          {% if stock_value %}
+          <tr style="border-top:2px solid var(--border);font-weight:700;">
+            <td colspan="3">Grand Total</td>
+            <td style="color:var(--success);">${{ "%.2f"|format(grand_total.v) }}</td>
+          </tr>
+          {% endif %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Low / Out of Stock -->
+      <div class="card" style="border-left:4px solid var(--danger);">
+        <h3>⚠️ Low / Out of Stock Products ({{ low_stock|length }})</h3>
+        <table>
+          <thead><tr><th>SKU</th><th>Product</th><th>Warehouse</th><th>Qty</th><th>Reorder Level</th><th>Buy Price</th></tr></thead>
+          <tbody>
+          {% for row in low_stock %}
+          <tr>
+            <td style="font-family:monospace;font-size:12px;">{{ row['sku'] }}</td>
+            <td>{{ row['name'] }}</td>
+            <td>{{ row['warehouse_name'] }}</td>
+            <td style="font-weight:700;color:var(--danger);">{{ "%.2f"|format(row['qty']) }}</td>
+            <td>{{ row['reorder_level'] }}</td>
+            <td>${{ "%.2f"|format(row['buy_price'] or 0) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="color:var(--success);">✓ All products are above reorder levels.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Receipts this period -->
+      <div class="card">
+        <h3>📥 Receipts — {{ month }}</h3>
+        <table>
+          <thead><tr><th>Reference</th><th>Date</th><th>Warehouse</th><th>Supplier</th><th>Lines</th><th>Total Value</th></tr></thead>
+          <tbody>
+          {% set rcv_total = namespace(v=0) %}
+          {% for r in receipts %}
+          {% set rcv_total.v = rcv_total.v + (r['total_value'] or 0) %}
+          <tr>
+            <td style="font-family:monospace;font-weight:600;">{{ r['ref_number'] }}</td>
+            <td>{{ r['received_date'] }}</td>
+            <td>{{ r['warehouse_name'] }}</td>
+            <td>{{ r['supplier'] or '—' }}</td>
+            <td>{{ r['lines'] }}</td>
+            <td>${{ "%.2f"|format(r['total_value'] or 0) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="color:var(--muted);">No receipts this period.</td></tr>
+          {% endfor %}
+          {% if receipts %}
+          <tr style="border-top:2px solid var(--border);font-weight:700;">
+            <td colspan="5">Total</td>
+            <td>${{ "%.2f"|format(rcv_total.v) }}</td>
+          </tr>
+          {% endif %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Transfers this period -->
+      <div class="card">
+        <h3>🔄 Transfers — {{ month }}</h3>
+        <table>
+          <thead><tr><th>Reference</th><th>Date</th><th>From</th><th>To</th><th>Lines</th><th>Total Qty</th></tr></thead>
+          <tbody>
+          {% for t in transfers %}
+          <tr>
+            <td style="font-family:monospace;font-weight:600;">{{ t['ref_number'] }}</td>
+            <td>{{ t['transfer_date'] }}</td>
+            <td>{{ t['from_name'] }}</td>
+            <td>{{ t['to_name'] }}</td>
+            <td>{{ t['lines'] }}</td>
+            <td>{{ "%.2f"|format(t['total_qty'] or 0) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="color:var(--muted);">No transfers this period.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Top received products -->
+      {% if top_received %}
+      <div class="card">
+        <h3>🏆 Top Received Products — {{ month }}</h3>
+        <table>
+          <thead><tr><th>SKU</th><th>Product</th><th>Qty Received</th><th>Total Cost</th></tr></thead>
+          <tbody>
+          {% for row in top_received %}
+          <tr>
+            <td style="font-family:monospace;font-size:12px;">{{ row['sku'] }}</td>
+            <td>{{ row['name'] }}</td>
+            <td style="font-weight:700;">{{ "%.2f"|format(row['total_received']) }}</td>
+            <td>${{ "%.2f"|format(row['total_cost'] or 0) }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
+</div>
+</body>
+</html>

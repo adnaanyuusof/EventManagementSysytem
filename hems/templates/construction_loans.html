@@ -1,0 +1,178 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Construction Loans</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div style="font-size:12px;color:var(--muted);"><a href="/construction">Construction</a> / <a href="/construction/{{ proj['id'] }}">{{ proj['project_code'] }}</a> / Loans</div>
+      <h1 style="margin-top:2px;">Loans — {{ proj['name'] }}</h1>
+    </div>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div>
+  </div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    {% set total_principal = loans | sum(attribute='principal') %}
+    {% set total_paid = loans | sum(attribute='total_paid') %}
+    {% set total_balance = total_principal - total_paid %}
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card colored" style="background:#1e21e6;"><div class="stat-num">{{ loans|length }}</div><div class="stat-lbl">Total Loans</div></div>
+      <div class="stat-card"><div class="stat-num">${{ "%.0f"|format(total_principal) }}</div><div class="stat-lbl">Total Principal</div></div>
+      <div class="stat-card colored" style="background:#046e04;"><div class="stat-num">${{ "%.0f"|format(total_paid) }}</div><div class="stat-lbl">Total Paid</div></div>
+      <div class="stat-card colored" style="background:#f25b0a;"><div class="stat-num">${{ "%.0f"|format(total_balance) }}</div><div class="stat-lbl">Outstanding Balance</div></div>
+    </div>
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Loan</h3>
+      <div class="err-msg" id="err-l"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Loaner Name *</label><input class="form-control" id="l_name"></div>
+        <div class="form-row"><label class="form-label">Loaner Email</label><input class="form-control" id="l_email" type="email"></div>
+        <div class="form-row"><label class="form-label">Loaner Phone</label><input class="form-control" id="l_phone"></div>
+        <div class="form-row"><label class="form-label">Principal ($) *</label><input class="form-control" id="l_amt" type="number" step="0.01"></div>
+        <div class="form-row"><label class="form-label">Interest Rate (% annual, 0 = none)</label><input class="form-control" id="l_rate" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Start Date</label><input class="form-control" id="l_start" type="date"></div>
+        <div class="form-row"><label class="form-label">Due Date</label><input class="form-control" id="l_due" type="date"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="l_notes"></div>
+      </div>
+      <button class="btn btn-primary" onclick="createLoan()">Create Loan</button>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <!-- Loan list -->
+      <div style="flex:1;min-width:300px;">
+        <div class="card">
+          <h3>Loans ({{ loans|length }})</h3>
+          <table><thead><tr><th>Ref</th><th>Loaner</th><th>Principal</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
+          {% for l in loans %}
+          <tr style="{{ 'background:rgba(197,48,48,0.06);' if l['is_overdue'] else '' }}">
+            <td style="font-family:monospace;font-size:12px;font-weight:600;">
+              <a href="/construction/{{ proj['id'] }}/loans?loan_id={{ l['id'] }}">{{ l['ref_number'] }}</a></td>
+            <td>
+              <strong>{{ l['loaner_name'] }}</strong>
+              {% if l['loaner_email'] %}<br><span style="font-size:11px;color:var(--muted);">{{ l['loaner_email'] }}</span>{% endif %}
+            </td>
+            <td>${{ "%.2f"|format(l['principal']) }}</td>
+            <td style="color:var(--success);">${{ "%.2f"|format(l['total_paid'] or 0) }}</td>
+            <td style="font-weight:700;{{ 'color:var(--danger);' if l['balance']>0 else 'color:var(--success);' }}">${{ "%.2f"|format(l['balance']) }}</td>
+            <td style="{{ 'color:var(--danger);font-weight:600;' if l['is_overdue'] else '' }}">{{ l['due_date'] or '—' }}</td>
+            <td>{{ l['status'].title() }}{{ ' ⚠' if l['is_overdue'] else '' }}</td>
+            <td>
+              <a href="/construction/{{ proj['id'] }}/loans?loan_id={{ l['id'] }}" class="btn btn-secondary btn-sm">Open</a>
+              {% if l['loaner_email'] %}
+              <button class="btn btn-secondary btn-sm" onclick="sendReminder({{ l['id'] }})">📧</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" style="color:var(--muted);">No loans for this project.</td></tr>
+          {% endfor %}
+          </tbody></table>
+        </div>
+      </div>
+
+      <!-- Selected loan detail -->
+      {% if selected_loan %}
+      <div style="width:300px;flex-shrink:0;">
+        <div class="card" style="margin-bottom:16px;">
+          <h3>{{ selected_loan['ref_number'] }}</h3>
+          <div class="grid-2" style="margin-bottom:14px;">
+            <div><div class="form-label">Loaner</div><div style="font-weight:600;">{{ selected_loan['loaner_name'] }}</div></div>
+            <div><div class="form-label">Email</div><div>{{ selected_loan['loaner_email'] or '—' }}</div></div>
+            <div><div class="form-label">Phone</div><div>{{ selected_loan['loaner_phone'] or '—' }}</div></div>
+            <div><div class="form-label">Due Date</div><div>{{ selected_loan['due_date'] or '—' }}</div></div>
+          </div>
+          <table><tbody>
+            <tr><td>Principal</td><td style="font-weight:700;">${{ "%.2f"|format(selected_loan['principal']) }}</td></tr>
+            <tr><td>Total Paid</td><td style="color:var(--success);">${{ "%.2f"|format(selected_loan['total_paid'] or 0) }}</td></tr>
+            <tr style="border-top:2px solid var(--border);"><td><strong>Balance</strong></td>
+              <td style="font-weight:800;font-size:20px;{{ 'color:var(--danger);' if selected_loan['balance']>0 else 'color:var(--success);' }}">${{ "%.2f"|format(selected_loan['balance']) }}</td></tr>
+          </tbody></table>
+
+          {% if selected_loan['loaner_email'] %}
+          <button class="btn btn-secondary btn-sm" style="width:100%;justify-content:center;margin-top:12px;" onclick="sendReminder({{ selected_loan['id'] }})">
+            📧 Send Payment Reminder
+          </button>
+          {% endif %}
+
+          {% if can_create and selected_loan['status']=='active' %}
+          <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px;">
+            <h3 style="margin-bottom:10px;">Record Payment</h3>
+            <div class="err-msg" id="err-lp"></div>
+            <div class="form-row"><label class="form-label">Payment Date</label><input class="form-control" id="lp_date" type="date"></div>
+            <div class="form-row"><label class="form-label">Amount ($)</label><input class="form-control" id="lp_amt" type="number" step="0.01"></div>
+            <div class="form-row"><label class="form-label">Notes</label><input class="form-control" id="lp_notes"></div>
+            <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="payLoan({{ selected_loan['id'] }})">Record Payment</button>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="card">
+          <h3>Payment History</h3>
+          <table><thead><tr><th>Date</th><th>Amount</th><th>Notes</th></tr></thead><tbody>
+          {% for p in payments %}
+          <tr>
+            <td>{{ p['payment_date'] }}</td>
+            <td style="font-weight:700;color:var(--success);">${{ "%.2f"|format(p['amount']) }}</td>
+            <td>{{ p['notes'] or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" style="color:var(--muted);">No payments yet.</td></tr>
+          {% endfor %}
+          </tbody></table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div></div>
+<script>
+var PROJ_ID = {{ proj['id'] }};
+document.addEventListener('DOMContentLoaded', function(){
+  var d = document.getElementById('l_start'); if(d) d.valueAsDate = new Date();
+  var d2 = document.getElementById('lp_date'); if(d2) d2.valueAsDate = new Date();
+});
+
+async function createLoan(){
+  var name = document.getElementById('l_name').value;
+  var amt  = parseFloat(document.getElementById('l_amt').value)||0;
+  if(!name || !amt){ document.getElementById('err-l').textContent='Loaner name and amount required'; return; }
+  var payload = {
+    loaner_name: name,
+    loaner_email: document.getElementById('l_email').value||null,
+    loaner_phone: document.getElementById('l_phone').value||null,
+    principal: amt,
+    interest_rate: parseFloat(document.getElementById('l_rate').value)||0,
+    start_date: document.getElementById('l_start').value,
+    due_date: document.getElementById('l_due').value||null,
+    notes: document.getElementById('l_notes').value,
+  };
+  var res = await fetch('/api/construction/'+PROJ_ID+'/loans', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if(!res.ok){ document.getElementById('err-l').textContent = data.error||'Failed'; return; }
+  window.location.href = '/construction/'+PROJ_ID+'/loans?loan_id='+data.id;
+}
+
+async function payLoan(id){
+  var amt = parseFloat(document.getElementById('lp_amt').value)||0;
+  if(!amt){ document.getElementById('err-lp').textContent='Enter amount'; return; }
+  var payload = { amount:amt, payment_date:document.getElementById('lp_date').value, notes:document.getElementById('lp_notes').value };
+  var res = await fetch('/api/construction/loans/'+id+'/payment', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if(!res.ok){ document.getElementById('err-lp').textContent = data.error||'Failed'; return; }
+  var msg = 'Payment recorded. Balance: $'+data.balance.toFixed(2);
+  if(data.status==='paid') msg += ' — LOAN FULLY PAID ✓';
+  alert(msg); window.location.reload();
+}
+
+async function sendReminder(id){
+  var btn = event.target; btn.disabled=true; btn.textContent='Sending...';
+  var res = await fetch('/api/construction/loans/'+id+'/send-reminder', {method:'POST'});
+  var data = await res.json();
+  btn.disabled=false; btn.textContent='📧 Send Payment Reminder';
+  alert(data.message || (res.ok ? 'Reminder sent!' : 'Failed: '+(data.error||'')));
+}
+</script>
+</body></html>

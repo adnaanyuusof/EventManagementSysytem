@@ -1,0 +1,124 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HEMS — Transfers</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="layout">
+  {% include "_nav.html" %}
+  <div class="main">
+    <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Stock Transfers</h1>
+      <div class="topbar-right"><div class="user-pill" id="tu">—</div></div>
+    </div>
+    <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+    <div class="content">
+
+      {% if can_create %}
+      <div class="card">
+        <h3>New Transfer</h3>
+        <div class="err-msg" id="err-t"></div>
+        <div class="grid-2">
+          <div class="form-row"><label class="form-label">From Warehouse</label>
+            <select class="form-control" id="t_from" onchange="loadStock()">
+              {% for w in warehouses %}<option value="{{ w['id'] }}">{{ w['name'] }}</option>{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">To Warehouse</label>
+            <select class="form-control" id="t_to">
+              {% for w in warehouses %}<option value="{{ w['id'] }}">{{ w['name'] }}</option>{% endfor %}
+            </select></div>
+          <div class="form-row"><label class="form-label">Transfer Date</label>
+            <input class="form-control" id="t_date" type="date"></div>
+          <div class="form-row"><label class="form-label">Notes</label>
+            <input class="form-control" id="t_notes"></div>
+        </div>
+        <h3 style="margin-bottom:10px;">Items to Transfer</h3>
+        <div id="tlines-wrap">
+          <div class="trf-line grid-2" style="margin-bottom:10px;background:var(--input-bg);padding:12px;border-radius:8px;">
+            <div class="form-row"><label class="form-label">Product</label>
+              <select class="form-control t-product">
+                <option value="">— select product —</option>
+                {% for p in products %}<option value="{{ p['id'] }}">{{ p['name'] }} ({{ p['sku'] }})</option>{% endfor %}
+              </select></div>
+            <div class="form-row"><label class="form-label">Quantity</label>
+              <input class="form-control t-qty" type="number" step="0.001" min="0.001"></div>
+            <div class="form-row"><label class="form-label">Batch Number (optional)</label>
+              <input class="form-control t-batch" placeholder="LOT-2026-01"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:8px;">
+          <button class="btn btn-secondary btn-sm" onclick="addTLine()">+ Add Item</button>
+          <button class="btn btn-primary" onclick="saveTransfer()">Create Transfer</button>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="card">
+        <h3>Recent Transfers</h3>
+        <table>
+          <thead><tr><th>Reference</th><th>From</th><th>To</th><th>Date</th><th>Lines</th><th>Status</th></tr></thead>
+          <tbody>
+          {% for t in transfers %}
+          <tr>
+            <td style="font-family:monospace;font-weight:600;">{{ t['ref_number'] }}</td>
+            <td>{{ t['from_name'] }}</td>
+            <td>{{ t['to_name'] }}</td>
+            <td>{{ t['transfer_date'] }}</td>
+            <td>{{ t['line_count'] }}</td>
+            <td>{{ t['status'].title() }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="color:var(--muted);">No transfers yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById('t_date').valueAsDate = new Date();
+// Auto-select second warehouse for "To" to prevent same=same
+var whs = document.getElementById('t_to').options;
+if (whs.length > 1) whs[1].selected = true;
+
+function addTLine() {
+  var wrap = document.getElementById('tlines-wrap');
+  var tpl  = wrap.querySelector('.trf-line').cloneNode(true);
+  tpl.querySelectorAll('input').forEach(function(i){ i.value=''; });
+  var rm = document.createElement('button');
+  rm.className = 'btn btn-secondary btn-sm'; rm.style.marginTop='8px';
+  rm.textContent = '✕ Remove';
+  rm.onclick = function(){ wrap.removeChild(tpl); };
+  tpl.appendChild(rm);
+  wrap.appendChild(tpl);
+}
+
+async function saveTransfer() {
+  var lines = [];
+  document.querySelectorAll('.trf-line').forEach(function(line) {
+    var pid = line.querySelector('.t-product').value;
+    var qty = parseFloat(line.querySelector('.t-qty').value);
+    if (!pid || !qty) return;
+    lines.push({ product_id: parseInt(pid), qty: qty, batch_number: line.querySelector('.t-batch').value||null });
+  });
+  if (!lines.length) { document.getElementById('err-t').textContent='Add at least one item.'; return; }
+  var from = parseInt(document.getElementById('t_from').value);
+  var to   = parseInt(document.getElementById('t_to').value);
+  if (from === to) { document.getElementById('err-t').textContent='From and To must be different warehouses.'; return; }
+  var payload = {
+    from_warehouse_id: from, to_warehouse_id: to,
+    transfer_date: document.getElementById('t_date').value,
+    notes: document.getElementById('t_notes').value,
+    lines: lines,
+  };
+  var res  = await fetch('/api/warehouse/transfers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data = await res.json();
+  if (!res.ok) { document.getElementById('err-t').textContent = data.error||'Failed'; return; }
+  window.location.reload();
+}
+</script>
+</body>
+</html>

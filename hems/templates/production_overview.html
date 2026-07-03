@@ -1,0 +1,93 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Production</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Aluminum Production</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card colored" style="background:#1e21e6;"><div class="stat-num">{{ orders|length }}</div><div class="stat-lbl">Total Orders</div></div>
+      <div class="stat-card colored" style="background:#f5b114;"><div class="stat-num">{{ in_production }}</div><div class="stat-lbl">In Production</div></div>
+      <div class="stat-card"><div class="stat-num">{{ pending }}</div><div class="stat-lbl">Pending</div></div>
+      <div class="stat-card colored" style="background:#046e04;"><div class="stat-num">${{ "%.0f"|format(total_value) }}</div><div class="stat-lbl">Total Value</div></div>
+    </div>
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>New Production Order</h3>
+      <div class="err-msg" id="err-o"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Product Name *</label><input class="form-control" id="o_name" placeholder="e.g. Aluminum Window 1.2x1.5m"></div>
+        <div class="form-row"><label class="form-label">Type</label>
+          <select class="form-control" id="o_type"><option value="window">Window</option><option value="door">Door</option><option value="curtain_wall">Curtain Wall</option><option value="partition">Partition</option><option value="custom">Custom</option></select></div>
+        <div class="form-row"><label class="form-label">Quantity</label><input class="form-control" id="o_qty" type="number" value="1"></div>
+        <div class="form-row"><label class="form-label">Unit</label><input class="form-control" id="o_unit" value="pcs"></div>
+        <div class="form-row"><label class="form-label">Client</label><input class="form-control" id="o_client"></div>
+        <div class="form-row"><label class="form-label">Due Date</label><input class="form-control" id="o_due" type="date"></div>
+        <div class="form-row"><label class="form-label">Unit Cost ($)</label><input class="form-control" id="o_cost" type="number" step="0.01" value="0"></div>
+        <div class="form-row"><label class="form-label">Notes</label><input class="form-control" id="o_notes"></div>
+      </div>
+      <button class="btn btn-primary" onclick="createOrder()">Create Order</button>
+    </div>{% endif %}
+
+    <div class="card">
+      <h3>Production Orders</h3>
+      <table><thead><tr><th>Ref</th><th>Product</th><th>Type</th><th>Client</th><th>Qty</th><th>Unit Cost</th><th>Total</th><th>Due</th><th>Status</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+      {% for o in orders %}<tr>
+        <td style="font-family:monospace;font-size:12px;">{{ o['ref_number'] }}</td>
+        <td><strong>{{ o['product_name'] }}</strong></td>
+        <td>{{ (o['product_type'] or 'custom').replace('_',' ').title() }}</td>
+        <td>{{ o['client'] or '—' }}</td>
+        <td>{{ "%.0f"|format(o['quantity']) }} {{ o['unit'] }}</td>
+        <td>${{ "%.2f"|format(o['unit_cost'] or 0) }}</td>
+        <td style="font-weight:700;">${{ "%.2f"|format(o['total_cost'] or 0) }}</td>
+        <td>{{ o['due_date'] or '—' }}</td>
+        <td><select class="form-control" style="border:none;background:transparent;padding:0;font-size:13px;" onchange="updateStatus({{ o['id'] }},this.value)" {% if not can_edit %}disabled{% endif %}>
+          {% for s in ['pending','in_production','completed','delivered','cancelled'] %}
+          <option value="{{ s }}" {{ 'selected' if o['status']==s }}>{{ s.replace('_',' ').title() }}</option>{% endfor %}
+        </select></td>
+        {% if can_edit %}<td><button class="btn btn-secondary btn-sm" onclick="logMaterial({{ o['id'] }})">+ Material</button></td>{% endif %}
+      </tr>{% else %}<tr><td colspan="10" style="color:var(--muted);">No production orders.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+
+<!-- Material Usage Modal -->
+<div class="modal-overlay" id="matModal">
+  <div class="modal-box">
+    <div class="modal-title">Log Material Usage</div>
+    <input type="hidden" id="mat_order_id">
+    <div class="err-msg" id="err-mat"></div>
+    <div class="form-row"><label class="form-label">Material *</label><input class="form-control" id="mat_name" placeholder="Aluminum extrusion 6m"></div>
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Qty Used</label><input class="form-control" id="mat_qty" type="number" step="0.001"></div>
+      <div class="form-row"><label class="form-label">Unit</label><input class="form-control" id="mat_unit" value="kg"></div>
+      <div class="form-row"><label class="form-label">Unit Cost ($)</label><input class="form-control" id="mat_cost" type="number" step="0.01"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveMaterial()">Log</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('matModal').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById('matModal').addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});
+async function createOrder(){
+  var payload={product_name:document.getElementById('o_name').value,product_type:document.getElementById('o_type').value,quantity:parseFloat(document.getElementById('o_qty').value)||1,unit:document.getElementById('o_unit').value,client:document.getElementById('o_client').value,due_date:document.getElementById('o_due').value||null,unit_cost:parseFloat(document.getElementById('o_cost').value)||0,notes:document.getElementById('o_notes').value};
+  var res=await fetch('/api/production/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-o').textContent=(await res.json()).error||'Failed';
+}
+async function updateStatus(id,status){
+  await fetch('/api/production/orders/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+}
+function logMaterial(id){document.getElementById('mat_order_id').value=id;document.getElementById('matModal').classList.add('open');}
+async function saveMaterial(){
+  var id=document.getElementById('mat_order_id').value;
+  var payload={material_name:document.getElementById('mat_name').value,qty_used:parseFloat(document.getElementById('mat_qty').value)||0,unit:document.getElementById('mat_unit').value,unit_cost:parseFloat(document.getElementById('mat_cost').value)||0};
+  var res=await fetch('/api/production/orders/'+id+'/materials',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok){document.getElementById('matModal').classList.remove('open');window.location.reload();}
+  else document.getElementById('err-mat').textContent=(await res.json()).error||'Failed';
+}
+</script></body></html>

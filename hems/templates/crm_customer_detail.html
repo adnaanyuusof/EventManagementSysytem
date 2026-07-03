@@ -1,0 +1,169 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — {{ customer['name'] }}</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar">
+    <div><div style="font-size:12px;color:var(--muted);"><a href="/crm/customers">Customers</a> / {{ customer['ref'] }}</div>
+      <h1 style="margin-top:2px;">{{ customer['name'] }}</h1></div>
+    <div class="topbar-right">
+      {% if can_edit %}<button class="btn btn-secondary btn-sm" onclick="document.getElementById('editModal').classList.add('open')">✏️ Edit</button>{% endif %}
+      <div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+    <div class="grid" style="margin-bottom:20px;">
+      <div class="stat-card"><div class="stat-num">{{ customer['customer_type'].title() }}</div><div class="stat-lbl">Customer Type</div></div>
+      <div class="stat-card"><div class="stat-num">${{ "%.2f"|format(balance) }}</div><div class="stat-lbl">Outstanding Balance</div></div>
+      <div class="stat-card"><div class="stat-num">{{ interactions|length }}</div><div class="stat-lbl">Interactions</div></div>
+      <div class="stat-card"><div class="stat-num">{{ quotes|length }}</div><div class="stat-lbl">Quotations</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Profile</h3>
+      <div class="grid-2">
+        <div><div class="form-label">Company</div><div>{{ customer['company'] or '—' }}</div></div>
+        <div><div class="form-label">Phone</div><div>{{ customer['phone'] or '—' }}</div></div>
+        <div><div class="form-label">Email</div><div>{{ customer['email'] or '—' }}</div></div>
+        <div><div class="form-label">City</div><div>{{ customer['city'] or '—' }}</div></div>
+        <div><div class="form-label">Address</div><div>{{ customer['address'] or '—' }}</div></div>
+        <div><div class="form-label">Credit Limit</div><div>${{ "%.2f"|format(customer['credit_limit']) }}</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Interactions ({{ interactions|length }})</h3>
+        {% if can_create %}<button class="btn btn-primary btn-sm" onclick="document.getElementById('intModal').classList.add('open')">+ Log Interaction</button>{% endif %}
+      </div>
+      <table><thead><tr><th>Date</th><th>Type</th><th>Subject</th><th>Outcome</th><th>Follow Up</th></tr></thead><tbody>
+      {% for i in interactions %}<tr>
+        <td>{{ i['created_at'][:10] }}</td><td>{{ i['interaction_type'].title() }}</td>
+        <td>{{ i['subject'] or '—' }}</td><td>{{ i['outcome'] or '—' }}</td><td>{{ i['follow_up_date'] or '—' }}</td>
+      </tr>{% else %}<tr><td colspan="5" style="color:var(--muted);">No interactions.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Quotations</h3>
+        <a href="/crm/quotations" class="btn btn-secondary btn-sm">View All</a>
+      </div>
+      <table><thead><tr><th>Ref</th><th>Date</th><th>Total</th><th>Status</th></tr></thead><tbody>
+      {% for q in quotes %}<tr>
+        <td style="font-family:monospace;"><a href="/crm/quotations?quot_id={{ q['id'] }}">{{ q['ref_number'] }}</a></td>
+        <td>{{ q['quote_date'] }}</td><td style="font-weight:700;">${{ "%.2f"|format(q['total_amount']) }}</td>
+        <td>{{ q['status'].title() }}</td>
+      </tr>{% else %}<tr><td colspan="4" style="color:var(--muted);">No quotes.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3>Loans</h3>
+        {% if can_create %}<button class="btn btn-primary btn-sm" onclick="document.getElementById('loanModal').classList.add('open')">+ New Loan</button>{% endif %}
+      </div>
+      <table><thead><tr><th>Ref</th><th>Principal</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th></tr></thead><tbody>
+      {% for l in loans %}<tr>
+        <td style="font-family:monospace;font-size:12px;">{{ l['ref_number'] }}</td>
+        <td>${{ "%.2f"|format(l['principal']) }}</td>
+        <td style="color:var(--success);">${{ "%.2f"|format(l['total_paid'] or 0) }}</td>
+        <td style="font-weight:700;{{ 'color:var(--danger);' if (l['principal']-(l['total_paid'] or 0))>0 else 'color:var(--success);' }}">${{ "%.2f"|format(l['principal']-(l['total_paid'] or 0)) }}</td>
+        <td>{{ l['due_date'] or '—' }}</td><td>{{ l['status'].title() }}</td>
+      </tr>{% else %}<tr><td colspan="6" style="color:var(--muted);">No loans.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+
+    <div class="card">
+      <h3>Ledger</h3>
+      <table><thead><tr><th>Date</th><th>Type</th><th>Ref</th><th>Amount</th><th>Balance</th></tr></thead><tbody>
+      {% for l in ledger %}<tr>
+        <td>{{ l['created_at'][:10] }}</td><td>{{ l['transaction_type'].title() }}</td>
+        <td style="font-size:12px;">{{ l['ref'] or '—' }}</td>
+        <td style="{{ 'color:var(--danger);' if l['amount']>0 else 'color:var(--success);' }}">${{ "%.2f"|format(l['amount']|abs) }}</td>
+        <td style="font-weight:600;">${{ "%.2f"|format(l['balance_after']) }}</td>
+      </tr>{% else %}<tr><td colspan="5" style="color:var(--muted);">No ledger entries.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div></div>
+
+<!-- Interaction Modal -->
+<div class="modal-overlay" id="intModal">
+  <div class="modal-box">
+    <div class="modal-title">Log Interaction</div>
+    <div class="err-msg" id="err-int"></div>
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Type</label>
+        <select class="form-control" id="int_type"><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option><option value="visit">Visit</option><option value="note">Note</option></select></div>
+      <div class="form-row"><label class="form-label">Subject</label><input class="form-control" id="int_subj"></div>
+      <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Details</label><input class="form-control" id="int_det"></div>
+      <div class="form-row"><label class="form-label">Outcome</label><input class="form-control" id="int_out"></div>
+      <div class="form-row"><label class="form-label">Follow-up Date</label><input class="form-control" id="int_fup" type="date"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="logInt()">Save</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('intModal').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Loan Modal -->
+<div class="modal-overlay" id="loanModal">
+  <div class="modal-box">
+    <div class="modal-title">New Loan</div>
+    <div class="err-msg" id="err-loan"></div>
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Principal ($) *</label><input class="form-control" id="loan_amt" type="number" step="0.01"></div>
+      <div class="form-row"><label class="form-label">Interest Rate (% annual)</label><input class="form-control" id="loan_rate" type="number" value="0"></div>
+      <div class="form-row"><label class="form-label">Start Date</label><input class="form-control" id="loan_start" type="date"></div>
+      <div class="form-row"><label class="form-label">Due Date</label><input class="form-control" id="loan_due" type="date"></div>
+      <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="loan_notes"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="createLoan()">Create</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('loanModal').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-box">
+    <div class="modal-title">Edit Customer</div>
+    <div class="grid-2">
+      <div class="form-row"><label class="form-label">Name</label><input class="form-control" id="ed_name" value="{{ customer['name'] }}"></div>
+      <div class="form-row"><label class="form-label">Company</label><input class="form-control" id="ed_co" value="{{ customer['company'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="ed_phone" value="{{ customer['phone'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="ed_email" value="{{ customer['email'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">City</label><input class="form-control" id="ed_city" value="{{ customer['city'] or '' }}"></div>
+      <div class="form-row"><label class="form-label">Credit Limit ($)</label><input class="form-control" id="ed_limit" type="number" value="{{ customer['credit_limit'] }}"></div>
+    </div>
+    <div class="err-msg" id="err-ed"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('editModal').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var CUST_ID = {{ customer['id'] }};
+document.querySelectorAll('.modal-overlay').forEach(function(el){el.addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});});
+document.addEventListener('DOMContentLoaded',function(){ var d=document.getElementById('loan_start'); if(d) d.valueAsDate=new Date(); });
+async function logInt(){
+  var payload={customer_id:CUST_ID,interaction_type:document.getElementById('int_type').value,subject:document.getElementById('int_subj').value,details:document.getElementById('int_det').value,outcome:document.getElementById('int_out').value,follow_up_date:document.getElementById('int_fup').value||null};
+  var res=await fetch('/api/crm/interactions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-int').textContent=(await res.json()).error||'Failed';
+}
+async function createLoan(){
+  var amt=parseFloat(document.getElementById('loan_amt').value)||0;
+  if(!amt){document.getElementById('err-loan').textContent='Enter principal';return;}
+  var payload={customer_id:CUST_ID,principal:amt,interest_rate:parseFloat(document.getElementById('loan_rate').value)||0,start_date:document.getElementById('loan_start').value,due_date:document.getElementById('loan_due').value||null,notes:document.getElementById('loan_notes').value};
+  var res=await fetch('/api/crm/loans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-loan').textContent=(await res.json()).error||'Failed';
+}
+async function saveEdit(){
+  var payload={name:document.getElementById('ed_name').value,company:document.getElementById('ed_co').value,phone:document.getElementById('ed_phone').value,email:document.getElementById('ed_email').value,city:document.getElementById('ed_city').value,credit_limit:parseFloat(document.getElementById('ed_limit').value)||0};
+  var res=await fetch('/api/crm/customers/'+CUST_ID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload(); else document.getElementById('err-ed').textContent=(await res.json()).error||'Failed';
+}
+</script></body></html>

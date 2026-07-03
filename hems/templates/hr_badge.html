@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — {{ emp['full_name'] }} Badge</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css">
+<style>
+@media print { .no-print { display:none; } body { background:white; } }
+.badge-card {
+  width:340px; border:2px solid #0f2540; border-radius:12px; overflow:hidden;
+  margin:0 auto; font-family:Arial,sans-serif;
+}
+.badge-header { background:#0f2540; color:white; padding:16px; text-align:center; }
+.badge-body { padding:20px; text-align:center; background:white; }
+.badge-name { font-size:20px; font-weight:800; color:#0f2540; margin:10px 0 4px; }
+.badge-title { font-size:13px; color:#64748b; margin-bottom:4px; }
+.badge-num { font-size:12px; font-family:monospace; color:#2b6cb0; }
+.badge-barcode { margin:16px 0 8px; }
+.badge-footer { background:#f4f6f9; padding:10px; font-size:11px; color:#94a3b8; text-align:center; }
+</style>
+</head>
+<body>
+<div class="content" style="padding:24px;">
+  <div class="topbar no-print" style="margin-bottom:20px;">
+    <h1>Employee Badge — {{ emp['full_name'] }}</h1>
+    <div style="display:flex;gap:10px;">
+      <a href="/hr/employees/{{ emp['id'] }}" class="btn btn-secondary">← Back</a>
+      <button class="btn btn-primary" onclick="window.print()">🖨️ Print Badge</button>
+      <button class="btn btn-secondary" onclick="sendBadge()" id="btn-send">📧 Email Badge</button>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:center;margin-bottom:20px;">
+    <div class="badge-card">
+      <div class="badge-header">
+        <img src="/static/hamco_logo_80.png" alt="HAMCO" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.4);">
+        <div style="font-size:13px;font-weight:700;margin-top:8px;">HAMCO Enterprise</div>
+        <div style="font-size:10px;opacity:0.6;">Staff Attendance Card</div>
+      </div>
+      <div class="badge-body">
+        <div style="width:64px;height:64px;background:#e2e8f0;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:28px;">👤</div>
+        <div class="badge-name">{{ emp['full_name'] }}</div>
+        <div class="badge-title">{{ emp['job_title'] }}</div>
+        <div class="badge-num">{{ emp['employee_number'] }}</div>
+        {% if emp['department'] %}
+        <div style="font-size:12px;color:#94a3b8;margin-top:4px;">{{ emp['department'] }}</div>{% endif %}
+        <div class="badge-barcode">
+          {{ barcode_svg | safe }}
+        </div>
+        <div style="font-size:10px;color:#94a3b8;font-family:monospace;">{{ token }}</div>
+      </div>
+      <div class="badge-footer">Scan barcode to clock in/out | Valid ID required</div>
+    </div>
+  </div>
+
+  <div class="card no-print" style="max-width:500px;margin:0 auto;">
+    <h3>Badge Instructions</h3>
+    <p style="font-size:13.5px;color:var(--muted);line-height:1.8;">
+      <strong>For the employee:</strong> Print this badge and carry it at all times. Present the barcode to the scanner when arriving or leaving.<br><br>
+      <strong>For HR:</strong> Use the Email Badge button to send this directly to the employee. The barcode is also scannable on a phone screen.
+    </p>
+    <div id="send-result" class="err-msg" style="margin-top:8px;"></div>
+  </div>
+</div>
+<script>
+async function sendBadge(){
+  var btn=document.getElementById('btn-send');
+  btn.disabled=true;btn.textContent='Sending...';
+  var res=await fetch('/api/hr/attendance/send-badge/{{ emp["id"] }}',{method:'POST'});
+  var data=await res.json();
+  btn.disabled=false;btn.textContent='📧 Email Badge';
+  var el=document.getElementById('send-result');
+  el.textContent=data.message||(res.ok?'Sent!':'Failed');
+  el.style.color=res.ok?'var(--success)':'var(--danger)';
+}
+</script>
+</body></html>

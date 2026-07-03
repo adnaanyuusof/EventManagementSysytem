@@ -1,0 +1,378 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HEMS — Sign In</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a4db5;
+}
+
+/* Outer card */
+.auth-card {
+  display: flex;
+  width: 820px;
+  max-width: 96vw;
+  min-height: 480px;
+  background: #fff;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.3);
+}
+
+/* Left blue panel */
+.auth-left {
+  flex: 1;
+  background: linear-gradient(145deg,#1565c0 0%,#1a4db5 60%,#0d47a1 100%);
+  padding: 48px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+.sphere {
+  position: absolute;
+  border-radius: 50%;
+}
+.sphere-1 { width:180px;height:180px;bottom:-30px;left:-40px; background:radial-gradient(circle at 35% 35%,rgba(255,255,255,0.22),rgba(255,255,255,0.04)); }
+.sphere-2 { width:120px;height:120px;bottom:60px;left:90px;   background:radial-gradient(circle at 35% 35%,rgba(255,255,255,0.18),rgba(255,255,255,0.03)); }
+.sphere-3 { width:90px; height:90px; bottom:20px;right:0;     background:radial-gradient(circle at 35% 35%,#1e88e5,#0d47a1); }
+.sphere-4 { width:60px; height:60px; top:20px;  right:20px;   background:rgba(255,255,255,0.08); }
+.auth-left-content { position:relative;z-index:2; }
+.auth-logo {
+  width:44px;height:44px;background:rgba(255,255,255,0.2);
+  border-radius:10px;display:flex;align-items:center;justify-content:center;
+  font-weight:800;color:#fff;font-size:17px;margin-bottom:32px;
+}
+.auth-welcome { font-size:28px;font-weight:800;color:#fff;line-height:1.15;margin-bottom:8px; }
+.auth-tagline { font-size:12px;font-weight:600;color:rgba(255,255,255,0.65);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:16px; }
+.auth-desc { font-size:13px;color:rgba(255,255,255,0.5);line-height:1.7;max-width:220px; }
+
+/* Right panels */
+.auth-right {
+  width: 360px;
+  flex-shrink: 0;
+  padding: 48px 40px;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  background: #fff;
+}
+.auth-right.visible { display: flex; }
+
+.auth-title    { font-size:26px;font-weight:700;color:#1a202c;margin-bottom:6px; }
+.auth-subtitle { font-size:13px;color:#94a3b8;margin-bottom:28px;line-height:1.5; }
+
+/* Input fields */
+.auth-field {
+  display:flex;align-items:center;
+  background:#f1f5f9;border-radius:8px;padding:0 14px;
+  margin-bottom:14px;border:1.5px solid transparent;
+  transition:border-color .15s, background .15s;
+}
+.auth-field:focus-within { border-color:#1565c0;background:#fff; }
+.auth-field-icon { color:#94a3b8;font-size:15px;margin-right:10px;flex-shrink:0; }
+.auth-field input {
+  flex:1;border:none;background:transparent;padding:13px 0;
+  font-size:13.5px;color:#1a202c;outline:none;
+}
+.auth-field input::placeholder { color:#94a3b8; }
+.auth-field-btn { font-size:12px;font-weight:600;color:#1565c0;cursor:pointer;margin-left:8px;flex-shrink:0;user-select:none; }
+
+/* Row (remember + forgot) */
+.auth-row { display:flex;align-items:center;justify-content:space-between;margin-bottom:22px; }
+.auth-remember { display:flex;align-items:center;gap:7px;font-size:12.5px;color:#64748b;cursor:pointer; }
+.auth-forgot { font-size:12.5px;color:#1565c0;font-weight:600;cursor:pointer; }
+.auth-forgot:hover { text-decoration:underline; }
+
+/* Sign in button */
+.btn-auth {
+  width:100%;padding:13px;
+  background:#1565c0;color:#fff;border:none;border-radius:8px;
+  font-size:15px;font-weight:700;cursor:pointer;
+  transition:background .15s;margin-bottom:10px;
+}
+.btn-auth:hover { background:#0d47a1; }
+.btn-auth:disabled { opacity:.6;cursor:not-allowed; }
+
+.auth-back { text-align:center;font-size:13px;color:#1565c0;font-weight:600;cursor:pointer; }
+.auth-back:hover { text-decoration:underline; }
+
+.auth-err { color:#c53030;font-size:12.5px;margin-bottom:10px;min-height:16px; }
+.auth-ok  { color:#2f855a;font-size:12.5px;margin-bottom:10px;min-height:16px; }
+
+/* ── 6-digit code boxes ── */
+.code-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  justify-content: center;
+}
+.code-box {
+  width: 46px;
+  height: 56px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a202c;
+  border: 2px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  outline: none;
+  transition: border-color .15s, background .15s;
+  /* Explicit dimensions so all 6 are visible */
+  flex-shrink: 0;
+  padding: 0;
+}
+.code-box:focus { border-color: #1565c0; background: #fff; }
+
+/* Countdown */
+.countdown { font-size:12px;color:#94a3b8;margin-bottom:14px;text-align:center; }
+.countdown strong { color:#1a202c; }
+.expired { color:#c53030; }
+
+@media(max-width:640px){
+  .auth-left { display:none; }
+  .auth-right { width:100%; }
+}
+</style>
+</head>
+<body>
+
+<div class="auth-card">
+  <!-- Left blue panel -->
+  <div class="auth-left">
+    <div class="auth-left-content">
+      <div style="text-align:center;margin-bottom:24px;">
+        <img src="/static/hamco_logo_120.png" alt="HAMCO Logo"
+             style="width:110px;height:110px;border-radius:50%;object-fit:cover;
+                    border:3px solid rgba(255,255,255,0.4);display:inline-block;">
+      </div>
+      <div class="auth-welcome">WELCOME</div>
+      <div class="auth-tagline">Haji Mouse Construction Co.</div>
+      <div class="auth-desc">Centralized management for construction, fleet, inventory, HR and more — all in one place.</div>
+    </div>
+    <div class="sphere sphere-1"></div>
+    <div class="sphere sphere-2"></div>
+    <div class="sphere sphere-3"></div>
+    <div class="sphere sphere-4"></div>
+  </div>
+
+  <!-- Panel 1: Sign in -->
+  <div class="auth-right visible" id="panel-login">
+    <div class="auth-title">Sign in</div>
+    <div class="auth-subtitle">HAMCO Enterprise Management System</div>
+    <div class="auth-err" id="login-err"></div>
+    <div class="auth-field">
+      <span class="auth-field-icon">👤</span>
+      <input type="email" id="login-email" placeholder="Email Address" autocomplete="email">
+    </div>
+    <div class="auth-field">
+      <span class="auth-field-icon">🔒</span>
+      <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password">
+      <span class="auth-field-btn" onclick="toggleVis('login-pass',this)">SHOW</span>
+    </div>
+    <div class="auth-row">
+      <label class="auth-remember"><input type="checkbox"> Remember me</label>
+      <span class="auth-forgot" onclick="show('panel-forgot')">Forgot Password?</span>
+    </div>
+    <button class="btn-auth" id="btn-login" onclick="doLogin()">Sign in</button>
+  </div>
+
+  <!-- Panel 2: Request code -->
+  <div class="auth-right" id="panel-forgot">
+    <div class="auth-title">Reset Password</div>
+    <div class="auth-subtitle">Enter your email and we'll send you a 6-digit code valid for 10 minutes.</div>
+    <div class="auth-err" id="forgot-err"></div>
+    <div class="auth-field">
+      <span class="auth-field-icon">✉️</span>
+      <input type="email" id="forgot-email" placeholder="Your Email Address">
+    </div>
+    <button class="btn-auth" id="btn-forgot" onclick="doForgot()">Send Code</button>
+    <div class="auth-back" onclick="show('panel-login')">← Back to Sign In</div>
+  </div>
+
+  <!-- Panel 3: Enter code + new password -->
+  <div class="auth-right" id="panel-verify">
+    <div class="auth-title">Enter Code</div>
+    <div class="auth-subtitle" id="verify-sub">Check your email for the 6-digit code.</div>
+    <div class="auth-err" id="verify-err"></div>
+
+    <!-- 6 individual digit boxes — explicit size, no flex:1 -->
+    <div class="code-row">
+      <input class="code-box" id="c0" maxlength="1" inputmode="numeric" oninput="codeType(this,0)" onkeydown="codeDel(event,0)">
+      <input class="code-box" id="c1" maxlength="1" inputmode="numeric" oninput="codeType(this,1)" onkeydown="codeDel(event,1)">
+      <input class="code-box" id="c2" maxlength="1" inputmode="numeric" oninput="codeType(this,2)" onkeydown="codeDel(event,2)">
+      <input class="code-box" id="c3" maxlength="1" inputmode="numeric" oninput="codeType(this,3)" onkeydown="codeDel(event,3)">
+      <input class="code-box" id="c4" maxlength="1" inputmode="numeric" oninput="codeType(this,4)" onkeydown="codeDel(event,4)">
+      <input class="code-box" id="c5" maxlength="1" inputmode="numeric" oninput="codeType(this,5)" onkeydown="codeDel(event,5)">
+    </div>
+
+    <div class="countdown" id="countdown">Code expires in <strong id="timer">10:00</strong></div>
+
+    <div class="auth-field">
+      <span class="auth-field-icon">🔒</span>
+      <input type="password" id="new-pass" placeholder="New Password (min 8 chars)">
+      <span class="auth-field-btn" onclick="toggleVis('new-pass',this)">SHOW</span>
+    </div>
+    <div class="auth-field" style="margin-bottom:16px;">
+      <span class="auth-field-icon">🔒</span>
+      <input type="password" id="confirm-pass" placeholder="Confirm New Password">
+    </div>
+
+    <button class="btn-auth" id="btn-reset" onclick="doReset()">Change Password</button>
+    <div class="auth-back" onclick="resend()">Resend Code</div>
+  </div>
+
+</div><!-- /auth-card -->
+
+<script>
+var resetEmail = '';
+var countdown  = null;
+
+function show(id) {
+  document.querySelectorAll('.auth-right').forEach(function(p){
+    p.classList.remove('visible');
+  });
+  document.getElementById(id).classList.add('visible');
+}
+
+function toggleVis(id, btn) {
+  var el = document.getElementById(id);
+  if (el.type === 'password') { el.type = 'text';     btn.textContent = 'HIDE'; }
+  else                        { el.type = 'password'; btn.textContent = 'SHOW'; }
+}
+
+// ── Code digit navigation ──
+function codeType(el, idx) {
+  el.value = el.value.replace(/\D/g,'').slice(-1); // digits only, one char
+  if (el.value && idx < 5) document.getElementById('c'+(idx+1)).focus();
+}
+function codeDel(e, idx) {
+  if (e.key === 'Backspace' && !document.getElementById('c'+idx).value && idx > 0) {
+    document.getElementById('c'+(idx-1)).focus();
+  }
+}
+function getCode() {
+  var code = '';
+  for (var i=0;i<6;i++) code += document.getElementById('c'+i).value;
+  return code;
+}
+function clearCode() {
+  for (var i=0;i<6;i++) { document.getElementById('c'+i).value=''; }
+  document.getElementById('c0').focus();
+}
+
+// ── Countdown timer ──
+function startTimer() {
+  clearInterval(countdown);
+  var secs = 600;
+  var timerEl = document.getElementById('timer');
+  timerEl.className = '';
+  countdown = setInterval(function(){
+    secs--;
+    if (secs <= 0) {
+      clearInterval(countdown);
+      timerEl.textContent = 'Expired';
+      timerEl.className = 'expired';
+      return;
+    }
+    var m = Math.floor(secs/60), s = secs%60;
+    timerEl.textContent = m + ':' + (s<10?'0':'') + s;
+    if (secs <= 60) timerEl.className = 'expired';
+  }, 1000);
+}
+
+// ── Actions ──
+async function doLogin() {
+  var btn = document.getElementById('btn-login');
+  var err = document.getElementById('login-err');
+  err.textContent = '';
+  btn.disabled = true; btn.textContent = 'Signing in...';
+  var res = await fetch('/api/login', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      email:    document.getElementById('login-email').value,
+      password: document.getElementById('login-pass').value
+    })
+  });
+  btn.disabled = false; btn.textContent = 'Sign in';
+  var data = await res.json();
+  if (!res.ok) { err.textContent = data.error || 'Invalid credentials'; return; }
+  window.location.href = '/dashboard';
+}
+
+async function doForgot() {
+  var btn = document.getElementById('btn-forgot');
+  var err = document.getElementById('forgot-err');
+  err.textContent = '';
+  var email = document.getElementById('forgot-email').value.trim();
+  if (!email) { err.textContent = 'Please enter your email address.'; return; }
+  btn.disabled = true; btn.textContent = 'Sending...';
+  var res = await fetch('/api/forgot-password', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email: email})
+  });
+  btn.disabled = false; btn.textContent = 'Send Code';
+  var data = await res.json();
+  if (!res.ok) { err.textContent = data.error || 'Failed'; return; }
+  resetEmail = email;
+  document.getElementById('verify-sub').textContent = 'A 6-digit code was sent to ' + email + '. Expires in 10 minutes.';
+  document.getElementById('verify-err').textContent = '';
+  document.getElementById('new-pass').value = '';
+  document.getElementById('confirm-pass').value = '';
+  clearCode();
+  startTimer();
+  show('panel-verify');
+}
+
+function resend() {
+  show('panel-forgot');
+}
+
+async function doReset() {
+  var btn = document.getElementById('btn-reset');
+  var err = document.getElementById('verify-err');
+  err.textContent = '';
+  var code    = getCode();
+  var pass    = document.getElementById('new-pass').value;
+  var confirm = document.getElementById('confirm-pass').value;
+  if (code.length < 6)  { err.textContent = 'Enter all 6 digits.'; return; }
+  if (!pass)            { err.textContent = 'Enter a new password.'; return; }
+  if (pass.length < 8)  { err.textContent = 'Password must be at least 8 characters.'; return; }
+  if (pass !== confirm) { err.textContent = 'Passwords do not match.'; return; }
+  btn.disabled = true; btn.textContent = 'Changing...';
+  var res = await fetch('/api/reset-password', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({email: resetEmail, code: code, password: pass})
+  });
+  btn.disabled = false; btn.textContent = 'Change Password';
+  var data = await res.json();
+  if (!res.ok) { err.textContent = data.error || 'Failed'; return; }
+  clearInterval(countdown);
+  var loginErr = document.getElementById('login-err');
+  loginErr.className = 'auth-ok';
+  loginErr.textContent = '✓ Password changed successfully. Please sign in.';
+  document.getElementById('login-pass').value = '';
+  show('panel-login');
+}
+
+// Enter key
+document.addEventListener('keydown', function(e){
+  if (e.key !== 'Enter') return;
+  var vis = document.querySelector('.auth-right.visible');
+  if (!vis) return;
+  if (vis.id === 'panel-login')  doLogin();
+  if (vis.id === 'panel-forgot') doForgot();
+  if (vis.id === 'panel-verify') doReset();
+});
+</script>
+</body>
+</html>

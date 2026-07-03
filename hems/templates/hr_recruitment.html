@@ -1,0 +1,116 @@
+<!doctype html><html><head><meta charset="utf-8"><title>HEMS — Recruitment</title>
+<script src="/static/theme.js"></script><link rel="stylesheet" href="/static/style.css"></head>
+<body><div class="layout">{% include "_nav.html" %}
+<div class="main">
+  <div class="topbar"><h1><img src="/static/hamco_logo_80.png" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle;">Recruitment</h1>
+    <div class="topbar-right"><div class="user-pill" id="tu">—</div></div></div>
+  <script>fetch('/api/me').then(r=>r.json()).then(u=>{document.getElementById('tu').textContent=u.name;});</script>
+  <div class="content">
+
+    {% if can_create %}
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Post New Job</h3>
+      <div class="err-msg" id="err-j"></div>
+      <div class="grid-2">
+        <div class="form-row"><label class="form-label">Job Title *</label><input class="form-control" id="j_title"></div>
+        <div class="form-row"><label class="form-label">Department</label><input class="form-control" id="j_dept"></div>
+        <div class="form-row"><label class="form-label">Branch</label>
+          <select class="form-control" id="j_branch">
+            {% for b in branches %}<option value="{{ b['id'] }}">{{ b['name'] }}</option>{% endfor %}
+          </select></div>
+        <div class="form-row"><label class="form-label">Vacancies</label><input class="form-control" id="j_vac" type="number" value="1"></div>
+        <div class="form-row"><label class="form-label">Deadline</label><input class="form-control" id="j_deadline" type="date"></div>
+        <div class="form-row"><label class="form-label">Job Type</label>
+          <select class="form-control" id="j_type"><option value="full_time">Full Time</option><option value="part_time">Part Time</option><option value="contract">Contract</option></select></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Description</label><input class="form-control" id="j_desc"></div>
+        <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Requirements</label><input class="form-control" id="j_req"></div>
+      </div>
+      <button class="btn btn-primary" onclick="postJob()">Post Job</button>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <div style="width:260px;flex-shrink:0;">
+        <div class="card">
+          <h3>Job Postings ({{ jobs|length }})</h3>
+          {% for j in jobs %}
+          <a href="/hr/recruitment?job_id={{ j['id'] }}" style="display:block;padding:10px;border-radius:6px;margin-bottom:6px;
+            background:{{ 'var(--input-bg)' if job_id==j['id'] else 'transparent' }};border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:13px;color:var(--text);">{{ j['title'] }}</div>
+            <div style="font-size:11px;color:var(--muted);">{{ j['department'] or '—' }} · {{ j['applicant_count'] }} applicants</div>
+            <div style="font-size:11px;margin-top:2px;{{ 'color:var(--success);' if j['status']=='open' else 'color:var(--muted);' }}">{{ j['status'].title() }}</div>
+          </a>
+          {% else %}<p style="font-size:13px;color:var(--muted);">No jobs posted.</p>{% endfor %}
+        </div>
+      </div>
+
+      <div style="flex:1;min-width:300px;">
+        {% if selected_job %}
+        <div class="card" style="margin-bottom:16px;">
+          <h3>{{ selected_job['title'] }}</h3>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:10px;">{{ selected_job['description'] or '' }}</p>
+          <p style="font-size:13px;color:var(--muted);">Requirements: {{ selected_job['requirements'] or '—' }}</p>
+        </div>
+        {% if can_create %}
+        <div class="card" style="margin-bottom:16px;">
+          <h3>Add Applicant</h3>
+          <div class="err-msg" id="err-ap"></div>
+          <div class="grid-2">
+            <div class="form-row"><label class="form-label">Full Name *</label><input class="form-control" id="ap_name"></div>
+            <div class="form-row"><label class="form-label">Phone</label><input class="form-control" id="ap_phone"></div>
+            <div class="form-row"><label class="form-label">Email</label><input class="form-control" id="ap_email" type="email"></div>
+            <div class="form-row"><label class="form-label">Years Experience</label><input class="form-control" id="ap_exp" type="number" value="0"></div>
+            <div class="form-row" style="grid-column:1/-1;"><label class="form-label">Notes</label><input class="form-control" id="ap_notes"></div>
+          </div>
+          <button class="btn btn-primary" onclick="addApplicant()">Add Applicant</button>
+        </div>
+        {% endif %}
+        <div class="card">
+          <h3>Applicants ({{ applicants|length }})</h3>
+          <table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Exp.</th><th>Status</th><th>Notes</th>
+          {% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+          {% for ap in applicants %}
+          <tr>
+            <td><strong>{{ ap['full_name'] }}</strong></td>
+            <td>{{ ap['phone'] or '—' }}</td><td>{{ ap['email'] or '—' }}</td>
+            <td>{{ ap['experience_years'] }}yr</td>
+            <td>
+              {% if can_edit %}
+              <select class="form-control" style="border:none;background:transparent;padding:0;font-size:13px;color:var(--text);" onchange="updateApplicant({{ ap['id'] }},this.value)">
+                {% for s in ['applied','shortlisted','interviewed','offered','hired','rejected'] %}
+                <option value="{{ s }}" {{ 'selected' if ap['status']==s }}>{{ s.title() }}</option>{% endfor %}
+              </select>
+              {% else %}{{ ap['status'].title() }}{% endif %}
+            </td>
+            <td>{{ ap['notes'] or '' }}</td>
+            {% if can_edit %}<td></td>{% endif %}
+          </tr>
+          {% else %}<tr><td colspan="7" style="color:var(--muted);">No applicants yet.</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+        {% else %}
+        <div class="card"><p style="color:var(--muted);">Select a job posting to view applicants.</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div></div>
+<script>
+var JOB_ID = {{ job_id or 'null' }};
+async function postJob(){
+  var payload={title:document.getElementById('j_title').value,department:document.getElementById('j_dept').value,branch_id:document.getElementById('j_branch').value,vacancies:parseInt(document.getElementById('j_vac').value)||1,deadline:document.getElementById('j_deadline').value||null,job_type:document.getElementById('j_type').value,description:document.getElementById('j_desc').value,requirements:document.getElementById('j_req').value};
+  var res=await fetch('/api/hr/recruitment/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var data=await res.json();
+  if(!res.ok){document.getElementById('err-j').textContent=data.error||'Failed';return;}
+  window.location.href='/hr/recruitment?job_id='+data.id;
+}
+async function addApplicant(){
+  var payload={full_name:document.getElementById('ap_name').value,phone:document.getElementById('ap_phone').value,email:document.getElementById('ap_email').value,experience_years:parseInt(document.getElementById('ap_exp').value)||0,notes:document.getElementById('ap_notes').value};
+  var res=await fetch('/api/hr/recruitment/jobs/'+JOB_ID+'/applicants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok) window.location.reload();
+  else document.getElementById('err-ap').textContent=(await res.json()).error||'Failed';
+}
+async function updateApplicant(id,status){
+  await fetch('/api/hr/recruitment/applicants/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+}
+</script></body></html>
